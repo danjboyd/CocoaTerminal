@@ -220,6 +220,11 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_link_libraries(CocoaTerminalShellIntegrationTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalShellIntegrationTests COMMAND CocoaTerminalShellIntegrationTests)
 
+  add_executable(CocoaTerminalRepaintTests tests/COTTerminalRepaintTests.mm)
+  set_target_properties(CocoaTerminalRepaintTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalRepaintTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalRepaintTests COMMAND CocoaTerminalRepaintTests)
+
   add_executable(CocoaTerminalKeyboardLayoutTests tests/COTKeyboardLayoutTests.mm)
   set_target_properties(CocoaTerminalKeyboardLayoutTests PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_link_libraries(CocoaTerminalKeyboardLayoutTests PRIVATE CocoaTerminal::CocoaTerminal)

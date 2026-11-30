@@ -204,6 +204,7 @@ static NSColor *COTColorFromTerminalColor(const cot::TerminalColor &color, COTTe
   BOOL _selectingLocally;
   BOOL _terminalSizeUpdateScheduled;
   BOOL _screenUpdateScheduled;
+  BOOL _hiddenRecheck;  // the scheduled update only looks whether a hidden view has been shown
   BOOL _pendingFullRedraw;
   NSMutableIndexSet *_pendingDirtyRows;
   // The row the cursor was last painted on (NSNotFound: none). A cursor that leaves a row whose text didn't change
@@ -2245,12 +2246,50 @@ static std::uint32_t COTRGB(NSColor *color) {
   return NSMakeRect(0.0, y, [self bounds].size.width, lineHeight);
 }
 
-- (void)scheduleScreenUpdate {
+// In the modes the app runs its loop in while tracking a menu or a drag, or showing a modal panel, as well as the
+// default one: a timer in the default mode alone waited, with new output not drawn, until something (a click) brought
+// the loop back to it.
+static NSArray *COTTerminalRepaintModes(void) {
+  static NSArray *modes = nil;
+  if (modes == nil) {
+    modes = [[NSArray alloc] initWithObjects:NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode, nil];
+  }
+  return modes;
+}
+
+- (void)scheduleScreenUpdateAfterDelay:(NSTimeInterval)delay {
   if (_screenUpdateScheduled) {
     return;
   }
   _screenUpdateScheduled = YES;
-  [self performSelector:@selector(performPendingScreenUpdate) withObject:nil afterDelay:COTTerminalRepaintInterval()];
+  [self performSelector:@selector(performPendingScreenUpdate) withObject:nil afterDelay:delay inModes:COTTerminalRepaintModes()];
+}
+
+- (void)scheduleScreenUpdate {
+  if (_hiddenRecheck) {
+    // New output: the update comes at the usual rate, not with the slower look for a hidden view being shown.
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(performPendingScreenUpdate) object:nil];
+    _screenUpdateScheduled = NO;
+    _hiddenRecheck = NO;
+  }
+  [self scheduleScreenUpdateAfterDelay:COTTerminalRepaintInterval()];
+}
+
+// Output that came while the view was out of a window is drawn as soon as it's back in one. (GNUstep's NSView has no
+// -viewDidUnhide: a view shown again is found by the recheck below.)
+- (void)viewDidMoveToWindow {
+  [super viewDidMoveToWindow];
+  if ([self window] != nil && _pendingFullRedraw) {
+    [self scheduleScreenUpdate];
+  }
+}
+
+- (void)scheduleHiddenRecheck {
+  if ([self window] == nil || _screenUpdateScheduled) {
+    return;  // a view put in a window again is drawn then
+  }
+  [self scheduleScreenUpdateAfterDelay:0.25];
+  _hiddenRecheck = YES;
 }
 
 - (void)recordPerfUpdateWithDirtyRowCount:(NSUInteger)dirtyRowCount {
@@ -2276,16 +2315,29 @@ static std::uint32_t COTRGB(NSColor *color) {
 
 - (void)performPendingScreenUpdate {
   _screenUpdateScheduled = NO;
+  BOOL recheck = _hiddenRecheck;
+  _hiddenRecheck = NO;
+  BOOL hidden = [self isHiddenOrHasHiddenAncestor] || [self window] == nil;
+  if (recheck && hidden) {
+    [self scheduleHiddenRecheck];
+    return;
+  }
   COTTerminalSnapshot *snapshot = [_session currentSnapshot];
   if (snapshot == nil) {
     [_pendingDirtyRows removeAllIndexes];
     _pendingFullRedraw = NO;
     return;
   }
-  [[NSNotificationCenter defaultCenter] postNotificationName:COTTerminalViewDidUpdateScreenNotification object:self];
-  if ([self isHiddenOrHasHiddenAncestor] || [self window] == nil) {
+  if (!recheck) {
+    [[NSNotificationCenter defaultCenter] postNotificationName:COTTerminalViewDidUpdateScreenNotification object:self];
+  }
+  if (hidden) {
+    // Not drawn now, so the whole screen is drawn once the view is shown again. Showing it may not draw it (hiding an
+    // ancestor sends the view nothing, and the OpenGL surface's window can keep the frame from before), so look again
+    // a few times a second until it's shown.
     [_pendingDirtyRows removeAllIndexes];
     _pendingFullRedraw = YES;
+    [self scheduleHiddenRecheck];
     return;
   }
 

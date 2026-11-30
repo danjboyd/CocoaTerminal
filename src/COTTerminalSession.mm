@@ -157,6 +157,64 @@ extern "C" void _dispatch_main_queue_callback_4CF(void *message);
 }
 
 @end
+#elif defined(GNUSTEP)
+// GNUstep base on Linux drains libdispatch's main queue only in NSDefaultRunLoopMode. While the app runs its loop in
+// another mode (a menu or pop-up being tracked, a modal panel, a drag), nothing this session sends the main thread
+// arrives (screen updates, title, exit) until the loop is back in the default mode: new output waited on screen for a
+// click. Watch the queue's descriptor in those modes too.
+#include <poll.h>
+extern "C" int _dispatch_get_main_queue_handle_4CF(void);
+extern "C" void _dispatch_main_queue_callback_4CF(void *message);
+
+@interface COTMainQueueWatcher : NSObject <RunLoopEvents> {
+@public
+  int fd;
+}
++ (void)install;
+@end
+
+@implementation COTMainQueueWatcher
+
+- (void)receivedEvent:(void *)data type:(RunLoopEventType)type extra:(void *)extra forMode:(NSString *)mode {
+  (void)data;
+  (void)type;
+  (void)extra;
+  (void)mode;
+  // The descriptor is an eventfd that stays readable until read; read it only when it has a value, so the read can't
+  // block whether libdispatch made it non-blocking or not.
+  struct pollfd ready = {fd, POLLIN, 0};
+  if (poll(&ready, 1, 0) == 1 && (ready.revents & POLLIN) != 0) {
+    uint64_t value;
+    ssize_t ignored = read(fd, &value, sizeof value);
+    (void)ignored;
+  }
+  _dispatch_main_queue_callback_4CF(NULL);
+}
+
++ (void)install {
+  static BOOL installed = NO;
+  if (installed) {
+    return;
+  }
+  if (![NSThread isMainThread]) {
+    [self performSelectorOnMainThread:@selector(install) withObject:nil waitUntilDone:NO];
+    return;
+  }
+  installed = YES;
+  int handle = _dispatch_get_main_queue_handle_4CF();
+  if (handle < 0) {
+    return;
+  }
+  COTMainQueueWatcher *watcher = [[COTMainQueueWatcher alloc] init];  // lives as long as the process
+  watcher->fd = handle;
+  NSRunLoop *loop = [NSRunLoop mainRunLoop];
+  NSArray *modes = [NSArray arrayWithObjects:@"NSEventTrackingRunLoopMode", @"NSModalPanelRunLoopMode", nil];
+  for (NSString *mode in modes) {
+    [loop addEvent:(void *)(intptr_t)handle type:ET_RDESC watcher:watcher forMode:mode];
+  }
+}
+
+@end
 #endif
 
 // What main-thread callbacks hold instead of the session. The session clears it at the start of -dealloc (on the main
@@ -429,7 +487,7 @@ void COTRunMainDelivery(void *context) {
 - (instancetype)initWithConfiguration:(COTTerminalConfiguration *)configuration {
   self = [super init];
   if (self) {
-#if defined(_WIN32) && defined(GNUSTEP)
+#if defined(GNUSTEP)
     [COTMainQueueWatcher install];
 #endif
 #if !defined(_WIN32)

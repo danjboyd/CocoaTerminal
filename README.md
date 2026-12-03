@@ -62,8 +62,9 @@ Differences from Linux worth knowing:
   Frames reach the screen one of two ways. Straight into the window, through an `NSOpenGLView` covering the terminal
   view, when GNUstep keeps that view's native child window hidden, placed and clipped with the view: that needs the
   fix on the `glview-visibility` branches of danjboyd/libs-gui and danjboyd/libs-back (for Windows,
-  `glview-visibility-carry` on the 0.32 releases), not yet in GNUstep. Otherwise, and for a translucent window, the
-  frame is rendered off screen, read back and drawn as an image, which costs a readback and a blit per frame.
+  `glview-visibility-carry` on the 0.32 releases), not yet in GNUstep. Otherwise, for a translucent window, and for a
+  terminal inside a scroll view (the child window isn't clipped to what the scroll view shows), the frame is rendered
+  off screen, read back and drawn as an image, which costs a readback and a blit per frame.
   `COCOATERMINAL_GL_PRESENT=window` or `=image` forces one; `performanceSnapshot`'s `glPresentation` says which is in
   use. Drawing straight into the window, nothing else in that window can be drawn over the terminal view (menus,
   pop-ups and other windows are fine): `bench/COTGLCheck.mm` checks what GNUstep's `NSOpenGLView` does.

@@ -711,9 +711,12 @@ static std::uint32_t COTRGB(NSColor *color) {
 // Whether to draw straight into the window through an NSOpenGLView: OpenGL wanted and working, GNUstep able to keep
 // the view's child window with it, and an opaque theme (a child window can't show what's behind the window).
 // Not while the find bar shows: the surface's native child window would cover it.
+// Not inside a scroll view: GNUstep moves and hides the child window with the view but doesn't clip it to what the
+// scroll view shows, so the part scrolled out of sight would still be drawn, over whatever is there. In a scroll view
+// the frame is drawn as an image, clipped like any other drawing.
 - (BOOL)wantsGLSurface {
   return !_glUnavailable && [self wantsOpenGL] && COTGLSurfaceUsable() && [self window] != nil &&
-         [[[_session configuration] theme] opacity] >= 1.0 && _findField == nil;
+         [[[_session configuration] theme] opacity] >= 1.0 && _findField == nil && [self enclosingScrollView] == nil;
 }
 
 - (void)attachGLSurface {
@@ -2281,6 +2284,17 @@ static NSArray *COTTerminalRepaintModes(void) {
   [super viewDidMoveToWindow];
   if ([self window] != nil && _pendingFullRedraw) {
     [self scheduleScreenUpdate];
+  }
+}
+
+// Moved into a scroll view (or out of one): the surface goes at once, before it draws unclipped; or comes back on the
+// next draw.
+- (void)viewDidMoveToSuperview {
+  [super viewDidMoveToSuperview];
+  if (_glSurface != nil && ![self wantsGLSurface]) {
+    [self detachGLSurface];
+  } else if (_glSurface == nil) {
+    [self setNeedsDisplay:YES];
   }
 }
 

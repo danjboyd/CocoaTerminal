@@ -2,6 +2,9 @@
 // Copyright (C) 2026 Daniel Boyd
 #import <CocoaTerminal/CocoaTerminal.h>
 #import <objc/runtime.h>
+#if defined(_WIN32) && !defined(HAVE_MODE_T)
+#define HAVE_MODE_T 1  // as in COTTerminalSession.mm: MinGW already has mode_t
+#endif
 #import <dispatch/dispatch.h>
 #include <cstdlib>
 #include <iostream>

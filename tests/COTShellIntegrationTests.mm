@@ -41,6 +41,9 @@ static void Spin(NSTimeInterval seconds) {
   (void)session;
   [commands addObject:command];
 }
+- (void)commandDidFinish:(NSNotification *)note {
+  [self terminalSession:[note object] didFinishCommand:[note userInfo]];
+}
 @end
 
 int main() {
@@ -76,12 +79,11 @@ int main() {
   COTTerminalSession *session = [view session];
   CommandRecorder *recorder = [[CommandRecorder alloc] init];
   recorder->commands = [[NSMutableArray alloc] init];
-  [[NSNotificationCenter defaultCenter] addObserverForName:COTTerminalSessionCommandDidFinishNotification
-                                                    object:session
-                                                     queue:nil
-                                                usingBlock:^(NSNotification *note) {
-                                                  [recorder terminalSession:session didFinishCommand:[note userInfo]];
-                                                }];
+  // A selector, not a block: GNUstep base 1.32 deprecates -addObserverForName:object:queue:usingBlock:.
+  [[NSNotificationCenter defaultCenter] addObserver:recorder
+                                           selector:@selector(commandDidFinish:)
+                                               name:COTTerminalSessionCommandDidFinishNotification
+                                             object:session];
   NSError *error = nil;
   expect([view startTerminalWithError:&error], "terminal should start");
   NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:20];

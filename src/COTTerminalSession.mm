@@ -9,6 +9,11 @@
 
 #include "COTTerminalGrid.h"
 
+#if defined(_WIN32) && !defined(HAVE_MODE_T)
+// MinGW's <sys/types.h> (already in through Foundation) has mode_t; libdispatch's os/generic_win_base.h, as MSYS2
+// ships it, typedefs it again unless told (seen with GNUstep base 1.32, whose headers no longer include dispatch).
+#define HAVE_MODE_T 1
+#endif
 #import <dispatch/dispatch.h>
 
 #include <algorithm>

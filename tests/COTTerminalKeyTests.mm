@@ -5,7 +5,8 @@
 // matched: "|" and "\" (X 51) sent Backspace, and Ctrl+Q / Ctrl+R / Ctrl+Y (X 24, 27, 29) zoomed instead of reaching the
 // shell. Each key goes to a terminal running `dd` in raw mode, with its X11 keycode on a US layout, and the bytes the
 // pty got are compared. Needs a display (run it under Xvfb); skips, passing, without one. Not on macOS, whose keyCodes
-// are its own. On Windows the same keys go through ConPTY to MSYS2's sh (skipped without it).
+// are its own. On Windows the same keys go through ConPTY to MSYS2's sh (COT_SHELL_TEST_SHELL picks another; skipped
+// without it).
 //
 // Also F1-F12 and Shift+Tab, which sent GNUstep's private-use function-key characters and a plain Tab.
 
@@ -37,6 +38,7 @@ int main() {
 #endif
 #if defined(_WIN32)
   NSString *shell = @"C:\\msys64\\usr\\bin\\sh.exe";
+  if (getenv("COT_SHELL_TEST_SHELL")) shell = [NSString stringWithUTF8String:getenv("COT_SHELL_TEST_SHELL")];
   if (![[NSFileManager defaultManager] fileExistsAtPath:shell]) {
     std::cout << "skipped: no MSYS2 sh\n";
     return 0;
@@ -58,8 +60,10 @@ int main() {
 #endif
   [NSApplication sharedApplication];
   COTTerminalConfiguration *configuration = [COTTerminalConfiguration defaultConfiguration];
+  // stty and dd from the shell's own /usr/bin, not whichever comes first on PATH: on Windows, an MSYS2 sh running
+  // another MSYS2 install's dd (a different msys-2.0.dll) gets no input through the pty.
   [configuration setShellCommand:[NSArray arrayWithObjects:shell, @"-c",
-                                  [NSString stringWithFormat:@"stty raw -echo; exec dd bs=1 of='%@' 2>/dev/null", out], nil]];
+                                  [NSString stringWithFormat:@"/usr/bin/stty raw -echo; exec /usr/bin/dd bs=1 of='%@' 2>/dev/null", out], nil]];
   NSRect frame = NSMakeRect(0, 0, 400, 200);
   NSWindow *window = [[NSWindow alloc] initWithContentRect:frame styleMask:NSBorderlessWindowMask backing:NSBackingStoreBuffered defer:NO];
   COTTerminalView *view = [[COTTerminalView alloc] initWithFrame:frame configuration:configuration];

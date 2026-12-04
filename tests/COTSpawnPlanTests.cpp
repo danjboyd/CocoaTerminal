@@ -157,7 +157,7 @@ int main() {
     close(p[0]); close(p[1]);
   }
 
-  // 7. Only 0-2 reach the program: a descriptor the parent holds without close-on-exec (another session's pty master,
+  // 8. Only 0-2 reach the program: a descriptor the parent holds without close-on-exec (another session's pty master,
   //    a host pipe) is closed by the exec.
   {
     int leaky = open("/dev/null", O_RDONLY);  // no O_CLOEXEC

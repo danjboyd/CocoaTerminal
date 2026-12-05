@@ -57,8 +57,9 @@ extern NSString *const COTTerminalExitStatusUserInfoKey;
 - (void)hideFindBar;
 @property (nonatomic, readonly, getter=isFindBarVisible) BOOL findBarVisible;
 
-/// The link (http, https, ftp, file or mailto URL) shown at a cell of the view, or nil. Ctrl-click (Cmd-click on a
-/// Mac) opens it with -openLink:.
+/// The link (http, https, ftp, file or mailto URL) at a cell of the view, or nil: one the program wrote there (OSC 8,
+/// see -[COTTerminalSession hyperlinkAtLine:column:]), else a URL in the text. Ctrl-click (Cmd-click on a Mac) opens
+/// it with -openLink:. On Windows, -openLink: opens the folder of a file link to something runnable, never the file.
 - (nullable NSURL *)linkAtRow:(NSUInteger)row column:(NSUInteger)column;
 /// Opens a link in the system's browser or mail program. A subclass can override it to open links its own way.
 - (BOOL)openLink:(NSURL *)url;

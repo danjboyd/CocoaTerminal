@@ -139,10 +139,10 @@ typedef NS_ENUM(NSInteger, COTTerminalEnqueueResult) {
 /// most recent finished command (see COTTerminalCommandTextKey and the other keys), or nil.
 - (NSArray<NSNumber *> *)promptLines;
 - (nullable NSDictionary *)lastFinishedCommand;
-// The link a program wrote over a cell (OSC 8), lines numbered as in findText:...; nil if none, or if its scheme isn't
-// http, https, ftp, file or mailto.
+/// The link a program wrote over a cell (OSC 8), lines numbered as in -findText:; nil if none, or if its scheme isn't
+/// http, https, ftp, file or mailto.
 - (nullable NSURL *)hyperlinkAtLine:(NSUInteger)line column:(NSUInteger)column;
-// The working directory the shell last reported (OSC 7), nil until it does. Main thread.
+/// The working directory the shell last reported (OSC 7), nil until it does. Main thread.
 @property (nonatomic, readonly, copy, nullable) NSURL *workingDirectory;
 - (BOOL)isUsingAlternateScreen;
 - (BOOL)hasUsedAlternateScreen;

@@ -164,6 +164,12 @@ bash with `MSYSTEM=CLANG64`: the scenarios' scripts run in MSYS2's `sh` on ConPT
 or in `$COCOATERMINAL_SCENARIO_SHELL`. A scenario's deadline is 5 seconds (20 on Windows, where a login shell is slow to
 start), or `$COCOATERMINAL_SCENARIO_TIMEOUT`.
 
+## API
+
+[docs/API.md](docs/API.md) covers embedding: the session, view and configuration, threading, the delegate and
+notifications, and which escape sequences (shell integration, hyperlinks, working directory, notifications) reach
+the host.
+
 ## Layout
 
 - `include/CocoaTerminal/`: public library headers.

@@ -1,0 +1,644 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Copyright (C) 2026 Daniel Boyd
+//
+// COTTerminalView's keyboard and mouse: keys to the bytes a terminal sends, shortcuts (clipboard, scrollback, zoom),
+// mouse reporting and local selection by mouse, and where the input method puts its composition window.
+
+#import "COTTerminalViewInternal.h"
+
+#if defined(_WIN32)
+#include <imm.h>  // placing the input method's composition window
+#endif
+
+void COTTerminalViewInputPart(void) {}
+
+static NSString *COTSequenceForFunctionKey(unichar key) {
+  switch (key) {
+  case NSUpArrowFunctionKey:
+    return @"\033[A";
+  case NSDownArrowFunctionKey:
+    return @"\033[B";
+  case NSRightArrowFunctionKey:
+    return @"\033[C";
+  case NSLeftArrowFunctionKey:
+    return @"\033[D";
+  case NSHomeFunctionKey:
+    return @"\033[H";
+  case NSEndFunctionKey:
+    return @"\033[F";
+  case NSPageUpFunctionKey:
+    return @"\033[5~";
+  case NSPageDownFunctionKey:
+    return @"\033[6~";
+  case NSInsertFunctionKey:
+    return @"\033[2~";
+  case NSDeleteFunctionKey:
+  case NSDeleteCharFunctionKey:
+    return @"\033[3~";
+  // xterm's function keys (what TERM=xterm-256color promises).
+  case NSF1FunctionKey: return @"\033OP";
+  case NSF2FunctionKey: return @"\033OQ";
+  case NSF3FunctionKey: return @"\033OR";
+  case NSF4FunctionKey: return @"\033OS";
+  case NSF5FunctionKey: return @"\033[15~";
+  case NSF6FunctionKey: return @"\033[17~";
+  case NSF7FunctionKey: return @"\033[18~";
+  case NSF8FunctionKey: return @"\033[19~";
+  case NSF9FunctionKey: return @"\033[20~";
+  case NSF10FunctionKey: return @"\033[21~";
+  case NSF11FunctionKey: return @"\033[23~";
+  case NSF12FunctionKey: return @"\033[24~";
+  default:
+    return nil;
+  }
+}
+
+// Text typed with AltGr: Windows reports AltGr as Ctrl+Alt, so a European layout's @, €, { or ä arrives with both,
+// and must be typed, not turned into a control byte. The layout made a printable character that isn't the key's
+// own (unmodified) one.
+static BOOL COTIsAltGrText(NSEvent *event) {
+  NSUInteger flags = [event modifierFlags];
+  if (!(flags & NSAlternateKeyMask) || !(flags & (NSControlKeyMask | NSCommandKeyMask))) {
+    return NO;
+  }
+  NSString *characters = [event characters];
+  NSString *base = [event charactersIgnoringModifiers];
+  if ([characters length] == 0) {
+    return NO;
+  }
+  unichar first = [characters characterAtIndex:0];
+  if (first < 0x20 || first == 0x7f || (first >= 0xF700 && first <= 0xF8FF)) {
+    return NO;  // a control character, or a function key
+  }
+  return ![characters isEqualToString:base] && ![[characters lowercaseString] isEqualToString:[base lowercaseString]];
+}
+
+// Shift+Tab, however the backend reports it: Tab with Shift, or the back-tab character as the key itself (not as the
+// control character Ctrl+Y also makes, whose key is "y").
+static BOOL COTIsBackTab(NSEvent *event) {
+  NSString *base = [event charactersIgnoringModifiers];
+  unichar key = [base length] > 0 ? [base characterAtIndex:0] : 0;
+  if (key == NSBackTabCharacter) {
+    return YES;
+  }
+  return key == NSTabCharacter && ([event modifierFlags] & NSShiftKeyMask) != 0;
+}
+
+// The key as macOS numbers it. On macOS that's the event's keyCode. GNUstep's keyCode is the X11 keycode, which collides
+// with these (X 51 is backslash/bar, so "|" sent Backspace; 24/27/29 are q/r/y, so Ctrl+Q/R/Y zoomed), so there the
+// function-key character stands in, and any other key has no code.
+static unsigned short COTMacKeyCode(NSEvent *event) {
+#if defined(__APPLE__)
+  return [event keyCode];
+#else
+  NSString *base = [event charactersIgnoringModifiers];
+  unichar c = [base length] > 0 ? [base characterAtIndex:0] : 0;
+  switch (c) {
+  case NSLeftArrowFunctionKey: return 123;
+  case NSRightArrowFunctionKey: return 124;
+  case NSDownArrowFunctionKey: return 125;
+  case NSUpArrowFunctionKey: return 126;
+  case NSHomeFunctionKey: return 115;
+  case NSEndFunctionKey: return 119;
+  case NSPageUpFunctionKey: return 116;
+  case NSPageDownFunctionKey: return 121;
+  case NSDeleteFunctionKey: return 117;
+  default: return 0xFFFF;
+  }
+#endif
+}
+
+@implementation COTTerminalView (Input)
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+  static int debugKeys = -1;
+  if (debugKeys < 0) {
+    debugKeys = getenv("COTTERMINAL_DEBUG_KEYS") != NULL ? 1 : 0;
+  }
+  if (debugKeys) {
+    NSString *chars = [event charactersIgnoringModifiers] ?: @"";
+    fprintf(stderr,
+            "[COT performKeyEq] flags=0x%08lx keyCode=%u base='%s' firstResponder=%s\n",
+            (unsigned long)[event modifierFlags],
+            (unsigned)[event keyCode],
+            [chars UTF8String],
+            [[self window] firstResponder] == self ? "self" : "other");
+    fflush(stderr);
+  }
+
+  // Key equivalents go to every view in the window, focused or not. Only the focused terminal may take them: a text
+  // field beside a terminal (an embedder's chat box) keeps its Ctrl-V, and in a split only the focused pane pastes.
+  if ([[self window] firstResponder] != self) {
+    return [super performKeyEquivalent:event];
+  }
+
+  if ([self sendTerminalControlBytesForEvent:event debug:debugKeys]) {
+    return YES;
+  }
+
+  // Clipboard shortcuts wired without a menubar (Alacritty-style). Require
+  // Cmd+Shift so we never collide with terminal-control Ctrl+letter byte
+  // translation in keyDown:.
+  NSUInteger flags = [event modifierFlags];
+  if ((flags & NSEventModifierFlagCommand) && (flags & NSEventModifierFlagShift)) {
+    NSString *base = [[event charactersIgnoringModifiers] lowercaseString];
+    if ([base isEqualToString:@"c"]) {
+      [self copySelection];
+      return YES;
+    }
+    if ([base isEqualToString:@"v"]) {
+      [self pasteFromClipboard];
+      return YES;
+    }
+    if ([base isEqualToString:@"a"]) {
+      [self selectAll];
+      return YES;
+    }
+    if ([base isEqualToString:@"f"]) {
+      [self showFindBar];
+      return YES;
+    }
+  }
+
+  return [super performKeyEquivalent:event];
+}
+
+- (void)keyDown:(NSEvent *)event {
+  static int debugKeys = -1;
+  if (debugKeys < 0) {
+    debugKeys = getenv("COTTERMINAL_DEBUG_KEYS") != NULL ? 1 : 0;
+  }
+  if (debugKeys) {
+    NSString *chars = [event characters] ?: @"";
+    NSString *baseChars = [event charactersIgnoringModifiers] ?: @"";
+    NSMutableString *charsHex = [NSMutableString string];
+    for (NSUInteger i = 0; i < [chars length]; ++i) {
+      [charsHex appendFormat:@"%02x ", (unsigned int)[chars characterAtIndex:i]];
+    }
+    NSMutableString *baseHex = [NSMutableString string];
+    for (NSUInteger i = 0; i < [baseChars length]; ++i) {
+      [baseHex appendFormat:@"%02x ", (unsigned int)[baseChars characterAtIndex:i]];
+    }
+    fprintf(stderr,
+            "[COT keyDown] flags=0x%08lx keyCode=%u chars='%s' (%s) base='%s' (%s)\n",
+            (unsigned long)[event modifierFlags],
+            (unsigned)[event keyCode],
+            [chars UTF8String],
+            [charsHex UTF8String],
+            [baseChars UTF8String],
+            [baseHex UTF8String]);
+    fflush(stderr);
+  }
+
+  if ([self handleClipboardShortcut:event]) {
+    if (debugKeys) { fprintf(stderr, "[COT keyDown]   -> consumed by clipboard shortcut\n"); fflush(stderr); }
+    return;
+  }
+  if ([self handleZoomShortcut:event]) {
+    if (debugKeys) { fprintf(stderr, "[COT keyDown]   -> consumed by zoom shortcut\n"); fflush(stderr); }
+    return;
+  }
+  if ([self handleScrollbackShortcut:event]) {
+    if (debugKeys) { fprintf(stderr, "[COT keyDown]   -> consumed by scrollback shortcut\n"); fflush(stderr); }
+    return;
+  }
+  if (_hasSelection) {
+    [self clearSelection];
+  }
+
+  NSString *characters = [event characters];
+  NSString *baseCharacters = [event charactersIgnoringModifiers];
+  NSString *sequence = nil;
+  if ([baseCharacters length] > 0) {
+    sequence = COTSequenceForFunctionKey([baseCharacters characterAtIndex:0]);
+  }
+  if (sequence == nil && [characters length] > 0) {
+    sequence = COTSequenceForFunctionKey([characters characterAtIndex:0]);
+  }
+  if (sequence == nil && COTIsBackTab(event)) {
+    sequence = @"\033[Z";
+  }
+  switch (COTMacKeyCode(event)) {
+  case 123:
+    if (sequence == nil) { sequence = @"\033[D"; }
+    break;
+  case 124:
+    if (sequence == nil) { sequence = @"\033[C"; }
+    break;
+  case 125:
+    if (sequence == nil) { sequence = @"\033[B"; }
+    break;
+  case 126:
+    if (sequence == nil) { sequence = @"\033[A"; }
+    break;
+  case 115:
+    if (sequence == nil) { sequence = @"\033[H"; }
+    break;
+  case 119:
+    if (sequence == nil) { sequence = @"\033[F"; }
+    break;
+  case 116:
+    if (sequence == nil) { sequence = @"\033[5~"; }
+    break;
+  case 121:
+    if (sequence == nil) { sequence = @"\033[6~"; }
+    break;
+  case 51:
+    if (sequence == nil) { sequence = @"\177"; }
+    break;
+  case 117:
+    if (sequence == nil) { sequence = @"\033[3~"; }
+    break;
+  default:
+    break;
+  }
+
+  if (sequence != nil) {
+    NSData *data = [sequence dataUsingEncoding:NSUTF8StringEncoding];
+    [_session sendInput:data];
+    return;
+  }
+
+  if ([characters length] == 0) {
+    [super keyDown:event];
+    return;
+  }
+
+  // Treat Cmd as Ctrl-equivalent for terminal control bytes. On GNUstep on Linux,
+  // the physical Ctrl key is commonly mapped to NSEventModifierFlagCommand; on macOS it maps
+  // to NSEventModifierFlagControl. Either way, bare modifier+letter (no Shift) means a
+  // terminal control byte. Shift-modified variants are reserved for app shortcuts.
+  if ([self sendTerminalControlBytesForEvent:event debug:debugKeys]) {
+    return;
+  }
+
+  NSUInteger flags = [event modifierFlags];
+  BOOL hasCtrl = (flags & NSEventModifierFlagControl) != 0;
+  BOOL hasCmd = (flags & NSEventModifierFlagCommand) != 0;
+  BOOL hasAlt = (flags & NSEventModifierFlagOption) != 0;
+
+  if (hasAlt && !hasCmd && !hasCtrl && [characters length] > 0) {
+    NSMutableData *data = [NSMutableData dataWithCapacity:1 + [characters length]];
+    unsigned char esc = 0x1b;
+    [data appendBytes:&esc length:1];
+    [data appendData:[characters dataUsingEncoding:NSUTF8StringEncoding]];
+    [_session sendInput:data];
+    return;
+  }
+
+  NSData *data = [characters dataUsingEncoding:NSUTF8StringEncoding];
+  [_session sendInput:data];
+  if (debugKeys) {
+    fprintf(stderr, "[COT keyDown]   -> sent %lu byte(s) as-is to PTY\n", (unsigned long)[data length]);
+    fflush(stderr);
+  }
+}
+
+- (void)mouseDown:(NSEvent *)event {
+  [[self window] makeFirstResponder:self];
+  // Ctrl-click (Cmd-click on a Mac; GNUstep often reports the Ctrl key as Command) opens a link, even in a program
+  // that takes the mouse.
+  if ([event modifierFlags] & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) {
+    NSURL *link = [self linkForEvent:event];
+    if (link != nil) {
+      [self openLink:link];
+      return;
+    }
+  }
+  BOOL shift = ([event modifierFlags] & NSEventModifierFlagShift) != 0;
+  BOOL hadSelection = _hasSelection;
+  _hasSelection = NO;
+  if ([_session isMouseReportingEnabled] && !shift) {
+    _selectingLocally = NO;
+    _activeMouseButton = 0;
+    if (hadSelection) {
+      [self setNeedsDisplay:YES];
+    }
+    [self sendMouseReportForEvent:event button:0 pressed:YES];
+    return;
+  }
+  _selectingLocally = YES;
+  NSInteger row = 0;
+  NSInteger column = 0;
+  [self cellCoordinatesForEvent:event row:&row column:&column];
+  _selectionAnchorRow = row;
+  _selectionAnchorColumn = column;
+  _selectionCurrentRow = row;
+  _selectionCurrentColumn = column;
+  [self setNeedsDisplay:YES];
+}
+
+- (void)mouseDragged:(NSEvent *)event {
+  if (_selectingLocally) {
+    NSInteger row = 0;
+    NSInteger column = 0;
+    [self cellCoordinatesForEvent:event row:&row column:&column];
+    _selectionCurrentRow = row;
+    _selectionCurrentColumn = column;
+    _hasSelection = (_selectionAnchorRow != _selectionCurrentRow ||
+                     _selectionAnchorColumn != _selectionCurrentColumn);
+    [self setNeedsDisplay:YES];
+    return;
+  }
+  if (![_session isMouseButtonMotionReportingEnabled] && ![_session isMouseAnyMotionReportingEnabled]) {
+    return;
+  }
+  int button = _activeMouseButton >= 0 ? _activeMouseButton : 0;
+  [self sendMouseReportForEvent:event button:(button + 32) pressed:YES];
+}
+
+- (void)mouseUp:(NSEvent *)event {
+  if (_selectingLocally) {
+    _selectingLocally = NO;
+    return;
+  }
+  if (![_session isMouseReportingEnabled]) {
+    return;
+  }
+  int button = _activeMouseButton >= 0 ? _activeMouseButton : 0;
+  [self sendMouseReportForEvent:event button:button pressed:NO];
+  _activeMouseButton = -1;
+}
+
+- (void)cellCoordinatesForEvent:(NSEvent *)event row:(NSInteger *)outRow column:(NSInteger *)outColumn {
+  COTTerminalTheme *theme = [[_session configuration] theme];
+  CGFloat cellWidth = _cellWidth > 0 ? _cellWidth : MAX([@"M" sizeWithAttributes:_textAttributes].width, 1.0);
+  CGFloat lineHeight = _lineHeight > 0 ? _lineHeight : MAX([[theme font] ascender] - [[theme font] descender] + [theme lineSpacing], 1.0);
+  NSEdgeInsets insets = [theme contentInsets];
+  NSPoint point = [self convertPoint:[event locationInWindow] fromView:nil];
+  CGFloat x = point.x - insets.left;
+  CGFloat yFromTop = NSMaxY([self bounds]) - insets.top - point.y;
+  NSInteger column = (NSInteger)floor(x / cellWidth);
+  NSInteger row = (NSInteger)floor(yFromTop / lineHeight);
+  if (column < 0) column = 0;
+  if (row < 0) row = 0;
+  if (column > (NSInteger)[_session columns]) column = (NSInteger)[_session columns];
+  if (row > (NSInteger)[_session rows] - 1) row = (NSInteger)[_session rows] - 1;
+  if (outRow) *outRow = row;
+  if (outColumn) *outColumn = column;
+}
+
+- (void)scrollWheel:(NSEvent *)event {
+  if ([_session isMouseReportingEnabled]) {
+    int button = [event deltaY] > 0 ? 64 : 65;
+    [self sendMouseReportForEvent:event button:button pressed:YES];
+    return;
+  }
+  CGFloat dy = [event deltaY];
+  if (dy == 0.0) {
+    return;
+  }
+  NSInteger lines = (NSInteger)(dy > 0 ? ceil(dy * 3.0) : floor(dy * 3.0));
+  if (lines == 0) {
+    lines = dy > 0 ? 1 : -1;
+  }
+  [_session adjustViewportOffset:lines];
+}
+
+- (void)sendMouseReportForEvent:(NSEvent *)event button:(int)button pressed:(BOOL)pressed {
+  if (![[_session visibleLines] count]) {
+    return;
+  }
+  COTTerminalTheme *theme = [[_session configuration] theme];
+  CGFloat cellWidth = _cellWidth > 0 ? _cellWidth : MAX([@"M" sizeWithAttributes:_textAttributes].width, 1.0);
+  CGFloat lineHeight = _lineHeight > 0 ? _lineHeight : MAX([[theme font] ascender] - [[theme font] descender] + [theme lineSpacing], 1.0);
+  NSEdgeInsets insets = [theme contentInsets];
+  NSPoint point = [self convertPoint:[event locationInWindow] fromView:nil];
+  int column = MAX(1, MIN((int)[_session columns], (int)((point.x - insets.left) / cellWidth) + 1));
+  int row = MAX(1, MIN((int)[_session rows], (int)((NSMaxY([self bounds]) - insets.top - point.y) / lineHeight) + 1));
+  NSString *report = [NSString stringWithFormat:@"\033[<%d;%d;%d%c", button, column, row, pressed ? 'M' : 'm'];
+  NSData *data = [report dataUsingEncoding:NSUTF8StringEncoding];
+  [_session sendInput:data];
+}
+
+- (BOOL)sendTerminalControlBytesForEvent:(NSEvent *)event debug:(BOOL)debugKeys {
+  NSString *characters = [event characters];
+  NSUInteger flags = [event modifierFlags];
+  BOOL hasCtrl = (flags & NSEventModifierFlagControl) != 0;
+  BOOL hasCmd = (flags & NSEventModifierFlagCommand) != 0;
+  BOOL hasShift = (flags & NSEventModifierFlagShift) != 0;
+  BOOL hasAlt = (flags & NSEventModifierFlagOption) != 0;
+
+  if (!(hasCtrl || hasCmd) || hasShift || [characters length] == 0) {
+    return NO;
+  }
+  if (COTIsAltGrText(event)) {
+    return NO;  // text from the layout's AltGr level (Windows reports AltGr as Ctrl+Alt): typed as it is
+  }
+
+  unichar first = [characters characterAtIndex:0];
+  if (first >= 0x01 && first <= 0x1f) {
+    unsigned char control = (unsigned char)first;
+    [_session sendInput:[NSData dataWithBytes:&control length:1]];
+    if (debugKeys) {
+      fprintf(stderr, "[COT key]   -> sent existing control byte 0x%02x\n", control);
+      fflush(stderr);
+    }
+    return YES;
+  }
+
+  NSString *base = [event charactersIgnoringModifiers];
+  unichar effective = [base length] > 0 ? [base characterAtIndex:0] : first;
+  unsigned char control = 0;
+  BOOL translated = NO;
+  if (effective >= 'a' && effective <= 'z') {
+    control = (unsigned char)(effective - 'a' + 1);
+    translated = YES;
+  } else if (effective >= 'A' && effective <= 'Z') {
+    control = (unsigned char)(effective - 'A' + 1);
+    translated = YES;
+  } else if (effective == ' ' || effective == '2' || effective == '@') {
+    control = 0x00;
+    translated = YES;
+  } else if (effective == '[' || effective == '3') {
+    control = 0x1b;
+    translated = YES;
+  } else if (effective == '\\' || effective == '4') {
+    control = 0x1c;
+    translated = YES;
+  } else if (effective == ']' || effective == '5') {
+    control = 0x1d;
+    translated = YES;
+  } else if (effective == '^' || effective == '6') {
+    control = 0x1e;
+    translated = YES;
+  } else if (effective == '_' || effective == '7' || effective == '/' || effective == '?') {
+    control = 0x1f;
+    translated = YES;
+  }
+
+  if (!translated) {
+    return NO;
+  }
+
+  if (hasAlt) {
+    unsigned char esc = 0x1b;
+    [_session sendInput:[NSData dataWithBytes:&esc length:1]];
+  }
+  [_session sendInput:[NSData dataWithBytes:&control length:1]];
+  if (debugKeys) {
+    fprintf(stderr, "[COT key]   -> translated to control byte 0x%02x\n", control);
+    fflush(stderr);
+  }
+  return YES;
+}
+
+- (BOOL)handleClipboardShortcut:(NSEvent *)event {
+  NSUInteger flags = [event modifierFlags];
+  BOOL hasCmd = (flags & NSEventModifierFlagCommand) != 0;
+  BOOL hasShift = (flags & NSEventModifierFlagShift) != 0;
+  // Require Cmd+Shift so we never collide with terminal-control Ctrl+letter
+  // (on GNUstep the physical Ctrl key often delivers NSEventModifierFlagCommand, so bare
+  // Cmd+letter must remain available as a terminal control byte).
+  if (!hasCmd || !hasShift) {
+    return NO;
+  }
+  NSString *chars = [[event charactersIgnoringModifiers] lowercaseString];
+  if ([chars isEqualToString:@"c"]) {
+    [self copySelection];
+    return YES;
+  }
+  if ([chars isEqualToString:@"v"]) {
+    [self pasteFromClipboard];
+    return YES;
+  }
+  if ([chars isEqualToString:@"a"]) {
+    [self selectAll];
+    return YES;
+  }
+  if ([chars isEqualToString:@"f"]) {
+    [self showFindBar];
+    return YES;
+  }
+  return NO;
+}
+
+- (BOOL)handleScrollbackShortcut:(NSEvent *)event {
+  NSUInteger flags = [event modifierFlags];
+  BOOL hasCmd = (flags & NSEventModifierFlagCommand) != 0;
+  BOOL hasShift = (flags & NSEventModifierFlagShift) != 0;
+  if (!hasCmd && !hasShift) {
+    return NO;
+  }
+  NSInteger pageStep = MAX((NSInteger)1, (NSInteger)([_session rows] / 2));
+  unsigned short keyCode = COTMacKeyCode(event);
+  // Cmd/Ctrl+Shift+Up and Down: to the previous or next prompt (shell integration).
+  if (hasCmd && hasShift && (keyCode == 126 || keyCode == 125)) {
+    if (keyCode == 126) {
+      [self scrollToPreviousPrompt];
+    } else {
+      [self scrollToNextPrompt];
+    }
+    return YES;
+  }
+  if (hasCmd) {
+    switch (keyCode) {
+    case 126:
+      [_session adjustViewportOffset:pageStep];
+      return YES;
+    case 125:
+      [_session adjustViewportOffset:-pageStep];
+      return YES;
+    case 115:
+      [_session setViewportOffset:[_session maxViewportOffset]];
+      return YES;
+    case 119:
+      [_session scrollToBottom];
+      return YES;
+    default:
+      break;
+    }
+  }
+  if (hasShift) {
+    if (keyCode == 116) {
+      [_session adjustViewportOffset:pageStep];
+      return YES;
+    }
+    if (keyCode == 121) {
+      [_session adjustViewportOffset:-pageStep];
+      return YES;
+    }
+  }
+  return NO;
+}
+
+- (BOOL)handleZoomShortcut:(NSEvent *)event {
+  NSUInteger flags = [event modifierFlags];
+  BOOL ctrl = (flags & NSEventModifierFlagControl) != 0;
+  BOOL cmd = (flags & NSEventModifierFlagCommand) != 0;
+  if ((!ctrl && !cmd) || COTIsAltGrText(event)) {
+    return NO;  // AltGr+0 is } on a German layout, not "reset zoom"
+  }
+
+  NSString *characters = [event characters];
+  NSString *charactersIgnoringModifiers = [event charactersIgnoringModifiers];
+  unichar character = [characters length] > 0 ? [characters characterAtIndex:0] : 0;
+  unichar baseCharacter = [charactersIgnoringModifiers length] > 0 ? [charactersIgnoringModifiers characterAtIndex:0] : 0;
+  unsigned short keyCode = COTMacKeyCode(event);
+
+  if (character == '+' || baseCharacter == '+' || character == '=' || baseCharacter == '=' ||
+      keyCode == 24 || keyCode == 69) {
+    [self zoomIn];
+    return YES;
+  }
+  if (character == '-' || baseCharacter == '-' || keyCode == 27 || keyCode == 78) {
+    [self zoomOut];
+    return YES;
+  }
+  if (character == '0' || baseCharacter == '0' || keyCode == 29 || keyCode == 82) {
+    [self resetZoom];
+    return YES;
+  }
+
+  return NO;
+}
+
+- (void)updateInputMethodPosition {
+  [self updateInputMethodPositionWithSnapshot:[_session currentSnapshot]];
+}
+
+// Where an input method shows what's being composed (Chinese, Japanese, Korean...): at the terminal's cursor. GNUstep's
+// Windows back end commits IME text as key events but never places the composition window, so the IME put it at its
+// default place, away from the text. Only while the view has the focus.
+- (void)updateInputMethodPositionWithSnapshot:(COTTerminalSnapshot *)snapshot {
+#if defined(_WIN32)
+  NSWindow *window = [self window];
+  if (snapshot == nil || window == nil || [window firstResponder] != self) {
+    return;
+  }
+  HWND hwnd = (HWND)(intptr_t)[window windowNumber];
+  HIMC context = hwnd != NULL ? ImmGetContext(hwnd) : NULL;
+  if (context == NULL) {
+    return;
+  }
+  COTTerminalTheme *theme = [[_session configuration] theme];
+  NSFont *font = [theme font];
+  CGFloat lineHeight = _lineHeight > 0 ? _lineHeight : [font ascender] - [font descender] + [theme lineSpacing];
+  CGFloat cellWidth = _cellWidth > 0 ? _cellWidth : [@"M" sizeWithAttributes:_textAttributes].width;
+  NSEdgeInsets insets = [theme contentInsets];
+  // The cursor cell's top left, in the view, then the window, then the screen (GNUstep's: y up from the bottom of the
+  // primary screen), then Windows' screen (y down from its top) and the window's client area.
+  NSPoint topLeft = NSMakePoint(insets.left + (CGFloat)snapshot->cursorColumn * cellWidth,
+                                NSMaxY([self bounds]) - insets.top - (CGFloat)snapshot->cursorRow * lineHeight);
+  NSPoint inWindow = [self convertPoint:topLeft toView:nil];
+  NSPoint onScreen = [window convertBaseToScreen:inWindow];
+  POINT point;
+  point.x = (LONG)lround(onScreen.x);
+  point.y = (LONG)lround((CGFloat)GetSystemMetrics(SM_CYSCREEN) - onScreen.y);
+  ScreenToClient(hwnd, &point);
+  COMPOSITIONFORM composition;
+  composition.dwStyle = CFS_POINT;
+  composition.ptCurrentPos = point;
+  ImmSetCompositionWindow(context, &composition);
+  CANDIDATEFORM candidates;  // the list of choices below the line being composed
+  candidates.dwIndex = 0;
+  candidates.dwStyle = CFS_CANDIDATEPOS;
+  candidates.ptCurrentPos.x = point.x;
+  candidates.ptCurrentPos.y = point.y + (LONG)lround(lineHeight);
+  ImmSetCandidateWindow(context, &candidates);
+  ImmReleaseContext(hwnd, context);
+#else
+  (void)snapshot;
+#endif
+}
+@end

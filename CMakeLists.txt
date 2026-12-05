@@ -45,6 +45,9 @@ add_library(CocoaTerminal
   src/COTTerminalSession.mm
   src/COTTerminalTheme.mm
   src/COTTerminalView.mm
+  src/COTTerminalView+Input.mm
+  src/COTTerminalView+OpenGL.mm
+  src/COTTerminalView+Selection.mm
 )
 if(NOT WIN32)
   # The forkpty child's plan (Unix only; Windows starts the shell through ConPTY, src/COTConPTY.cpp).

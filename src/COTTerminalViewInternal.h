@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Copyright (C) 2026 Daniel Boyd
+//
+// What COTTerminalView's source files share: its instance variables, its private methods (each listed under the file
+// that defines it), and the helpers more than one of them uses. Not API.
+
+#pragma once
+
+#import <CocoaTerminal/COTTerminalConfiguration.h>
+#import <CocoaTerminal/COTTerminalTheme.h>
+#import <CocoaTerminal/COTTerminalView.h>
+
+#import "COTAppKitCompat.h"
+#import "COTTerminalSessionInternal.h"
+
+#include <math.h>
+
+#include <unordered_map>
+
+#include "COTCairoCells.h"
+#include "COTGLRenderer.h"
+
+// Defined in COTTerminalView.mm.
+BOOL COTContainsCharacter(NSString *text, unichar c);
+NSString *COTDrawableCellText(NSString *text);
+BOOL COTIsDefaultEmoji(UTF32Char c);
+NSColor *COTColorFromTerminalColor(const cot::TerminalColor &color, COTTerminalTheme *theme, BOOL foreground);
+
+// One per category file, each defined there and referenced from COTTerminalView.mm: the library is static, and a
+// linker keeps an archive member only for a symbol something needs, so a category file nothing referenced would be
+// left out and its methods missing at run time.
+void COTTerminalViewInputPart(void);
+void COTTerminalViewSelectionPart(void);
+void COTTerminalViewOpenGLPart(void);
+
+@interface COTTerminalView () {
+  COTTerminalSession *_session;
+  NSDictionary *_textAttributes;
+  // The theme font's faces for SGR 1 (bold), 3 (italic) and both, indexed by (bold | italic << 1); index 0 is the
+  // regular font. A face the family hasn't got, or one with a different advance (it would break the grid), is the
+  // regular font.
+  NSFont *_styledFonts[4];
+  NSMutableDictionary *_fallbackFonts;  // by character: a covering font sized to the cell, or NSNull (see -fallbackFontFor:)
+  CGFloat _baseFontSize;
+  CGFloat _cellWidth;
+  CGFloat _lineHeight;
+  int _activeMouseButton;
+  BOOL _hasSelection;
+  NSInteger _selectionAnchorRow;
+  NSInteger _selectionAnchorColumn;
+  NSInteger _selectionCurrentRow;
+  NSInteger _selectionCurrentColumn;
+  BOOL _selectingLocally;
+  BOOL _terminalSizeUpdateScheduled;
+  BOOL _screenUpdateScheduled;
+  BOOL _hiddenRecheck;  // the scheduled update only looks whether a hidden view has been shown
+  BOOL _pendingFullRedraw;
+  NSMutableIndexSet *_pendingDirtyRows;
+  // The row the cursor was last painted on (NSNotFound: none). A cursor that leaves a row whose text didn't change
+  // must still repaint that row, or its old block stays on screen.
+  NSUInteger _paintedCursorRow;
+  BOOL _perfLoggingEnabled;
+  NSTimeInterval _perfLastLogTime;
+  NSUInteger _perfScreenUpdates;
+  NSUInteger _perfDrawCalls;
+  NSUInteger _perfDirtyRows;
+  NSUInteger _perfFullRedraws;
+  // The OpenGL renderer, the font it was made for, the context it lives in (NULL: its own, drawing into _glImage),
+  // the image, and the NSOpenGLView it draws into when it draws straight to the window.
+  cot::GLRenderer *_glRenderer;
+  NSString *_glFontKey;
+  void *_glRendererContext;
+  NSBitmapImageRep *_glImage;
+  NSOpenGLView *_glSurface;
+  BOOL _glUnavailable;
+  // Search: the find bar (nil while hidden), the text last searched for, and where its match was (a line as
+  // -[COTTerminalSession findText:...] numbers them, NSNotFound before the first match).
+  NSTextField *_findField;
+  NSString *_findText;
+  NSUInteger _findLine;
+  NSUInteger _findColumn;
+  BOOL _findCaseSensitive;
+}
+@end
+
+@interface COTTerminalView (COTPrivate)
+// COTTerminalView.mm: drawing (Cairo), fonts, sizing, zoom, repaint scheduling
+- (void)viewFrameDidChange:(NSNotification *)notification;
+- (void)rebuildTextAttributes;
+- (NSFont *)fallbackFontFor:(NSString *)text font:(NSFont *)font cellWidth:(CGFloat)cellWidth lineHeight:(CGFloat)lineHeight;
+- (NSFont *)fontForBold:(BOOL)bold italic:(BOOL)italic;
+- (void)updateTerminalSizeFromBounds;
+- (void)scheduleTerminalSizeUpdate;
+- (void)performPendingTerminalSizeUpdate;
+- (void)setZoomFontSize:(CGFloat)fontSize;
+- (NSRect)rectForTerminalRow:(NSUInteger)row snapshot:(COTTerminalSnapshot *)snapshot;
+- (void)scheduleScreenUpdateAfterDelay:(NSTimeInterval)delay;
+- (void)scheduleScreenUpdate;
+- (void)scheduleHiddenRecheck;
+- (void)recordPerfUpdateWithDirtyRowCount:(NSUInteger)dirtyRowCount;
+- (void)performPendingScreenUpdate;
+// COTTerminalView+Input.mm: keys, mouse, the input method
+- (void)cellCoordinatesForEvent:(NSEvent *)event row:(NSInteger *)outRow column:(NSInteger *)outColumn;
+- (void)sendMouseReportForEvent:(NSEvent *)event button:(int)button pressed:(BOOL)pressed;
+- (BOOL)sendTerminalControlBytesForEvent:(NSEvent *)event debug:(BOOL)debugKeys;
+- (BOOL)handleClipboardShortcut:(NSEvent *)event;
+- (BOOL)handleScrollbackShortcut:(NSEvent *)event;
+- (BOOL)handleZoomShortcut:(NSEvent *)event;
+- (void)updateInputMethodPosition;
+- (void)updateInputMethodPositionWithSnapshot:(COTTerminalSnapshot *)snapshot;
+// COTTerminalView+Selection.mm: selection, clipboard, search, links, prompts
+- (NSURL *)linkForEvent:(NSEvent *)event;
+- (void)setFindCaseSensitive:(BOOL)caseSensitive;
+- (BOOL)findText:(NSString *)text backwards:(BOOL)backwards;
+- (void)revealLine:(NSUInteger)line column:(NSUInteger)column width:(NSUInteger)width;
+- (void)layoutFindBar;
+- (void)findBarAction:(id)sender;
+- (void)showFindResult:(BOOL)found;
+- (void)normalizedSelectionStartRow:(NSInteger *)startRow startColumn:(NSInteger *)startColumn endRow:(NSInteger *)endRow endColumn:(NSInteger *)endColumn;
+- (BOOL)scrollToPromptBackwards:(BOOL)backwards;
+// COTTerminalView+OpenGL.mm: the OpenGL renderer and its surface
+- (BOOL)wantsOpenGL;
+- (BOOL)prepareGLRendererInContext:(void *)context;
+- (BOOL)wantsGLSurface;
+- (void)attachGLSurface;
+- (void)detachGLSurface;
+- (void)drawGLSurface:(NSOpenGLView *)surface;
+- (BOOL)buildGLFrame:(cot::GLFrame *)out size:(NSSize)size;
+- (NSBitmapImageRep *)glImageForFrame:(const cot::GLFrame &)frame;
+- (BOOL)drawWithOpenGL;
+@end

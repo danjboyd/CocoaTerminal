@@ -19,6 +19,14 @@ extern NSString *const COTTerminalCommandOutputKey;
 extern NSString *const COTTerminalCommandExitStatusKey;
 extern NSString *const COTTerminalCommandPromptLineKey;
 extern NSString *const COTTerminalCommandOutputLineKey;
+// A shell reported its working directory (OSC 7). userInfo: COTTerminalWorkingDirectoryKey, a file NSURL.
+extern NSString *const COTTerminalSessionWorkingDirectoryDidChangeNotification;
+extern NSString *const COTTerminalWorkingDirectoryKey;
+// A program asked for a desktop notification (OSC 9, or OSC 777;notify). userInfo: the title (may be empty) and body.
+// The library shows nothing itself: whether and how to notify is the host's call.
+extern NSString *const COTTerminalSessionDesktopNotificationRequestNotification;
+extern NSString *const COTTerminalNotificationTitleKey;
+extern NSString *const COTTerminalNotificationBodyKey;
 typedef NS_ENUM(NSInteger, COTTerminalEnqueueResult) {
   COTTerminalEnqueueAccepted = 0,
   COTTerminalEnqueueBackpressured = 1,
@@ -39,6 +47,10 @@ typedef NS_ENUM(NSInteger, COTTerminalEnqueueResult) {
 - (void)terminalSession:(COTTerminalSession *)session didLoseChildWithError:(int)errorNumber;
 - (void)terminalSessionDidRequestBell:(COTTerminalSession *)session;
 - (void)terminalSession:(COTTerminalSession *)session didChangeTitle:(NSString *)title;
+- (void)terminalSession:(COTTerminalSession *)session didChangeWorkingDirectory:(NSURL *)directory;
+- (void)terminalSession:(COTTerminalSession *)session
+    didRequestNotificationWithTitle:(NSString *)title
+                               body:(NSString *)body;
 @end
 
 // Threading: every delegate callback is delivered on the main queue
@@ -127,6 +139,11 @@ typedef NS_ENUM(NSInteger, COTTerminalEnqueueResult) {
 /// most recent finished command (see COTTerminalCommandTextKey and the other keys), or nil.
 - (NSArray<NSNumber *> *)promptLines;
 - (nullable NSDictionary *)lastFinishedCommand;
+// The link a program wrote over a cell (OSC 8), lines numbered as in findText:...; nil if none, or if its scheme isn't
+// http, https, ftp, file or mailto.
+- (nullable NSURL *)hyperlinkAtLine:(NSUInteger)line column:(NSUInteger)column;
+// The working directory the shell last reported (OSC 7), nil until it does. Main thread.
+@property (nonatomic, readonly, copy, nullable) NSURL *workingDirectory;
 - (BOOL)isUsingAlternateScreen;
 - (BOOL)hasUsedAlternateScreen;
 - (BOOL)hasColorSpans;

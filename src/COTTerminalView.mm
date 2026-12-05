@@ -1488,6 +1488,14 @@ static std::uint32_t COTRGB(NSColor *color) {
   if (snapshot == nil || row >= snapshot->cells.size()) {
     return nil;
   }
+  // A link the program wrote (OSC 8) first; else a URL in the text.
+  if (snapshot->maxViewportOffset >= snapshot->viewportOffset) {
+    NSUInteger line = snapshot->maxViewportOffset - snapshot->viewportOffset + row;
+    NSURL *written = [_session hyperlinkAtLine:line column:column];
+    if (written != nil) {
+      return written;
+    }
+  }
   std::string url = cot::urlAtColumn(snapshot->cells[row], column);
   if (url.empty()) {
     return nil;
@@ -1506,6 +1514,20 @@ static std::uint32_t COTRGB(NSColor *color) {
     return NO;
   }
 #if defined(_WIN32)
+  // The shell's "open" runs a program, script or shortcut a file link names: a click on a link (whose text needn't be
+  // where it goes) mustn't run anything. Open the folder it's in instead.
+  if ([url isFileURL]) {
+    static NSArray *runnable = nil;
+    if (runnable == nil) {
+      runnable = [[NSArray alloc] initWithObjects:@"exe", @"com", @"bat", @"cmd", @"ps1", @"psm1", @"vbs", @"vbe",
+                                  @"js", @"jse", @"wsf", @"wsh", @"msi", @"msp", @"lnk", @"scr", @"pif", @"cpl",
+                                  @"hta", @"jar", @"reg", @"url", @"appref-ms", @"msc", @"application", nil];
+    }
+    NSString *path = [url path];
+    if ([runnable containsObject:[[path pathExtension] lowercaseString]]) {
+      url = [NSURL fileURLWithPath:[path stringByDeletingLastPathComponent]];
+    }
+  }
   // GNUstep's NSWorkspace on Windows has no handler for web links: let the shell open it.
   NSString *string = [url absoluteString];
   std::wstring wide;

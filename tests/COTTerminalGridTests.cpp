@@ -299,5 +299,73 @@ int main() {
   clipGrid.answerClipboardQuery(queriedMask, "HELLO");
   expect(clipReply.find("52;c;SEVMTE8=") != std::string::npos, "the answer is the text in base64: " + clipReply);
 
+  // Hyperlinks (OSC 8): the link covers the cells written between its open and close, as long as they still hold it.
+  {
+    cot::TerminalGrid grid(20, 4);
+    auto feed = [&](const std::string &text) { grid.ingest(text.data(), text.size()); };
+    // As ls --hyperlink writes them: a link with an id, colours inside it, BEL and ST terminators, split writes.
+    feed("see \033]8;id=1;https://example.org/a\033\\\033[1;34mdoc\033[0m\033]8;;\033\\ and ");
+    feed("\033]8;;file:///tmp/x\007x.txt");
+    feed("\033]8;;\007.");
+    expectLine(grid, 0, "see doc and x.txt.  ");
+    expect(grid.hyperlinkAt(0, 3).empty(), "the space before the link isn't part of it");
+    expect(grid.hyperlinkAt(0, 4) == "https://example.org/a", "the link's first cell: " + grid.hyperlinkAt(0, 4));
+    expect(grid.hyperlinkAt(0, 6) == "https://example.org/a", "its last cell");
+    expect(grid.hyperlinkAt(0, 7).empty(), "after it");
+    expect(grid.hyperlinkAt(0, 12) == "file:///tmp/x" && grid.hyperlinkAt(0, 16) == "file:///tmp/x",
+           "a link closed in a later write");
+    expect(grid.hyperlinkAt(0, 17).empty(), "the '.' after it");
+    // Overwritten: the cells no longer hold the link's text, so it's gone.
+    feed("\r\033[4Cxyz");
+    expect(grid.hyperlinkAt(0, 4).empty(), "overwritten text is no longer a link");
+    expect(grid.hyperlinkAt(0, 12) == "file:///tmp/x", "the other link stays");
+    // Scrolled into the scrollback, the line numbers still find it.
+    feed("\r\n\r\n\r\n\r\n");
+    expect(grid.scrollbackLineCount() >= 1, "the line scrolled off");
+    expect(grid.hyperlinkAt(0, 12) == "file:///tmp/x", "a link in the scrollback");
+    // Wrapped over two lines.
+    cot::TerminalGrid wrap(10, 3);
+    std::string wrapped = "1234567\033]8;;https://w.example/\007abcdef\033]8;;\007";
+    wrap.ingest(wrapped.data(), wrapped.size());
+    expect(wrap.hyperlinkAt(0, 7) == "https://w.example/" && wrap.hyperlinkAt(1, 2) == "https://w.example/",
+           "a link wrapped onto the next line");
+    expect(wrap.hyperlinkAt(1, 3).empty() && wrap.hyperlinkAt(0, 6).empty(), "and nothing either side");
+    // On the alternate screen, and gone with it.
+    cot::TerminalGrid alt(20, 3);
+    std::string altText = "\033[?1049h\033]8;;https://alt/\007ALT\033]8;;\007";
+    alt.ingest(altText.data(), altText.size());
+    expect(alt.hyperlinkAt(0, 1) == "https://alt/", "a link on the alternate screen");
+    alt.ingest("\033[?1049l", 8);
+    expect(alt.hyperlinkAt(0, 1).empty(), "not once the alternate screen is left");
+    // Never closed: no link.
+    cot::TerminalGrid open(20, 2);
+    std::string unclosed = "\033]8;;https://o/\007open";
+    open.ingest(unclosed.data(), unclosed.size());
+    expect(open.hyperlinkAt(0, 1).empty(), "an unclosed link covers nothing yet");
+  }
+
+  // Working directory (OSC 7) and notifications (OSC 9, OSC 777).
+  {
+    cot::TerminalGrid grid(20, 2);
+    std::vector<std::string> directories;
+    std::vector<std::pair<std::string, std::string>> notes;
+    grid.setWorkingDirectoryCallback([&](const std::string &url) { directories.push_back(url); });
+    grid.setNotificationCallback([&](const std::string &title, const std::string &body) { notes.push_back({title, body}); });
+    std::string text = "\033]7;file://host/home/me\007\033]7;file://host/home/me\033\\\033]7;http://no\007"
+                       "\033]7;file://host/tmp/a%20b\007";
+    grid.ingest(text.data(), text.size());
+    expect(directories.size() == 2 && directories[0] == "file://host/home/me" && directories[1] == "file://host/tmp/a%20b",
+           "OSC 7: each change once, file URLs only");
+    expect(grid.workingDirectory() == "file://host/tmp/a%20b", "the current directory");
+    text = "\033]9;Build done\007\033]9;4;1;50\007\033]9;1\007\033]777;notify;Title;Body; with semicolon\033\\"
+           "\033]777;other;x\007\033]777;notify;OnlyTitle\007";
+    grid.ingest(text.data(), text.size());
+    expect(notes.size() == 3, "three notifications, not ConEmu's progress or another 777: " + std::to_string(notes.size()));
+    expect(notes.size() == 3 && notes[0].first.empty() && notes[0].second == "Build done", "OSC 9 is a body");
+    expect(notes.size() == 3 && notes[1].first == "Title" && notes[1].second == "Body; with semicolon",
+           "OSC 777 notify: title and body");
+    expect(notes.size() == 3 && notes[2].first == "OnlyTitle" && notes[2].second.empty(), "a title alone");
+  }
+
   return 0;
 }

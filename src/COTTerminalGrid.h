@@ -156,6 +156,22 @@ public:
   // The most recent command the shell marked as finished; false if none is held (or its output scrolled away).
   bool lastFinishedCommand(ShellCommand* out) const;
 
+  // Hyperlinks a program wrote (OSC 8, as ls --hyperlink, gcc and delta write them): the URI over the cell at a line
+  // and column (numbered as in findText), or "" if none. libvterm keeps no link in its cells, so a link is the span
+  // the cursor wrote between OSC 8's open and close, and the text that was there then: one whose text has since been
+  // overwritten (or moved, on a full-screen program's redraw) no longer counts.
+  std::string hyperlinkAt(std::size_t line, std::size_t column) const;
+
+  // The working directory a shell reported (OSC 7, a file:// URL), "" until one does.
+  using WorkingDirectoryCallback = std::function<void(const std::string& url)>;
+  void setWorkingDirectoryCallback(WorkingDirectoryCallback callback);
+  const std::string& workingDirectory() const { return workingDirectory_; }
+
+  // A desktop notification a program asked for: OSC 9 (iTerm2's, a body only) or OSC 777;notify;title;body (urxvt's,
+  // as foot and WezTerm read it). ConEmu's OSC 9;n;... subcommands (progress and the like) aren't notifications.
+  using NotificationCallback = std::function<void(const std::string& title, const std::string& body)>;
+  void setNotificationCallback(NotificationCallback callback);
+
   bool usingAlternateScreen() const { return usingAlternateScreen_; }
   bool hasUsedAlternateScreen() const { return hasUsedAlternateScreen_; }
   bool hasColorSpans() const { return hasColorSpans_; }
@@ -218,7 +234,28 @@ private:
   std::vector<ShellMark> finishedPending_;
   std::uint64_t lineBase_ = 0;  // lines dropped from the front of the scrollback so far
   std::string oscAccumulator_;
+  int oscCommand_ = 0;
   CommandFinishedCallback commandFinishedCallback_;
+
+  struct Hyperlink {
+    std::uint64_t fromId = 0;
+    std::size_t fromColumn = 0;
+    std::uint64_t toId = 0;
+    std::size_t toColumn = 0;
+    std::string uri;
+    std::string text;        // what the span held when the link closed
+    bool alternate = false;  // written on the alternate screen: dropped when it's left
+    bool pending = true;     // closed in this write; its text is read once the screen is current
+  };
+  void onHyperlink(const std::string& payload);
+  void closeHyperlink();
+  void vtermCursor(std::uint64_t* lineId, std::size_t* column) const;
+  std::deque<Hyperlink> links_;
+  Hyperlink openLink_;
+  bool linkOpen_ = false;
+  std::string workingDirectory_;
+  WorkingDirectoryCallback workingDirectoryCallback_;
+  NotificationCallback notificationCallback_;
 
   void* vt_ = nullptr;
   void* screenPtr_ = nullptr;

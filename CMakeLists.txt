@@ -215,6 +215,11 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_link_libraries(CocoaTerminalSearchTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalSearchTests COMMAND CocoaTerminalSearchTests)
 
+  add_executable(CocoaTerminalOSCTests tests/COTTerminalOSCTests.mm)
+  set_target_properties(CocoaTerminalOSCTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalOSCTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalOSCTests COMMAND CocoaTerminalOSCTests)
+
   add_executable(CocoaTerminalShellIntegrationTests tests/COTShellIntegrationTests.mm)
   set_target_properties(CocoaTerminalShellIntegrationTests PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_link_libraries(CocoaTerminalShellIntegrationTests PRIVATE CocoaTerminal::CocoaTerminal)

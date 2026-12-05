@@ -17,6 +17,7 @@
 #import <dispatch/dispatch.h>
 
 #include <algorithm>
+#include <cctype>
 #include <atomic>
 #include <memory>
 #include <mutex>
@@ -86,6 +87,13 @@ NSString *const COTTerminalCommandOutputKey = @"output";
 NSString *const COTTerminalCommandExitStatusKey = @"exitStatus";
 NSString *const COTTerminalCommandPromptLineKey = @"promptLine";
 NSString *const COTTerminalCommandOutputLineKey = @"outputLine";
+NSString *const COTTerminalSessionWorkingDirectoryDidChangeNotification =
+    @"COTTerminalSessionWorkingDirectoryDidChangeNotification";
+NSString *const COTTerminalWorkingDirectoryKey = @"workingDirectory";
+NSString *const COTTerminalSessionDesktopNotificationRequestNotification =
+    @"COTTerminalSessionDesktopNotificationRequestNotification";
+NSString *const COTTerminalNotificationTitleKey = @"title";
+NSString *const COTTerminalNotificationBodyKey = @"body";
 static NSUInteger const COTTerminalMaximumColumns = 1000;
 static NSUInteger const COTTerminalMaximumRows = 1000;
 
@@ -303,6 +311,7 @@ static double COTMonotonicSeconds() {
   std::uint64_t _lifeGeneration;
 #endif
   NSString *_transportError;  // terminal queue only
+  NSURL *_workingDirectory;   // main thread only
   BOOL _running;
   BOOL _allowsInput;
   BOOL _fixedGrid;
@@ -534,6 +543,12 @@ void COTRunMainDelivery(void *context) {
     });
     _grid->setCommandFinishedCallback([unsafeSelf](const cot::TerminalGrid::ShellCommand &command) {
       [unsafeSelf deliverFinishedCommand:command];
+    });
+    _grid->setWorkingDirectoryCallback([unsafeSelf](const std::string &url) {
+      [unsafeSelf deliverWorkingDirectory:url];
+    });
+    _grid->setNotificationCallback([unsafeSelf](const std::string &title, const std::string &body) {
+      [unsafeSelf deliverNotificationWithTitle:title body:body];
     });
     _running = NO;
     _terminalQueue = dispatch_queue_create("org.cocoaterminal.session", DISPATCH_QUEUE_SERIAL);
@@ -1034,6 +1049,28 @@ static NSString *COTStringFromUTF8(const std::string &text) {
   return value != nil ? value : @"";
 }
 
+// A link a program wrote (OSC 8) as a URL, if its scheme is one a click may open: what a link shows needn't be where it
+// goes, so nothing beyond what URL detection would find (http, https, ftp, file, mailto).
+static NSURL *COTLinkURL(const std::string &uri) {
+  static const char *const schemes[] = {"http:", "https:", "ftp:", "file:", "mailto:"};
+  BOOL allowed = NO;
+  for (const char *scheme : schemes) {
+    std::size_t length = 0;
+    while (scheme[length] != 0 && length < uri.size() && std::tolower((unsigned char)uri[length]) == scheme[length]) ++length;
+    if (scheme[length] == 0 && uri.size() > length) allowed = YES;
+  }
+  if (!allowed) {
+    return nil;
+  }
+  NSString *string = COTStringFromUTF8(uri);
+  NSURL *link = [NSURL URLWithString:string];
+  if (link == nil) {  // non-ASCII characters: percent-encode them
+    NSString *escaped = [string stringByAddingPercentEscapesUsingEncoding:NSUTF8StringEncoding];
+    link = escaped != nil ? [NSURL URLWithString:escaped] : nil;
+  }
+  return link;
+}
+
 // A finished command as the public API gives it (see -lastFinishedCommand).
 static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand &command) {
   return [NSDictionary dictionaryWithObjectsAndKeys:
@@ -1058,6 +1095,69 @@ static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand 
     [delegate release];
   } payload:owned];
   [owned release];
+}
+
+- (void)deliverWorkingDirectory:(const std::string &)url {
+  NSURL *directory = [NSURL URLWithString:COTStringFromUTF8(url)];
+  if (directory == nil || ![directory isFileURL]) {
+    return;
+  }
+  [self deliverOnMain:^(COTTerminalSession *session, id payload) {
+    NSURL *changed = payload;
+    [session setWorkingDirectoryOnMain:changed];
+    id<COTTerminalDelegate> delegate = [[session delegate] retain];
+    if ([delegate respondsToSelector:@selector(terminalSession:didChangeWorkingDirectory:)]) {
+      [delegate terminalSession:session didChangeWorkingDirectory:changed];
+    }
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:COTTerminalSessionWorkingDirectoryDidChangeNotification
+                      object:session
+                    userInfo:[NSDictionary dictionaryWithObject:changed forKey:COTTerminalWorkingDirectoryKey]];
+    [delegate release];
+  } payload:directory];
+}
+
+- (void)setWorkingDirectoryOnMain:(NSURL *)directory {
+  if (directory != _workingDirectory) {
+    [_workingDirectory release];
+    _workingDirectory = [directory copy];
+  }
+}
+
+- (NSURL *)workingDirectory {
+  return [[_workingDirectory retain] autorelease];
+}
+
+- (void)deliverNotificationWithTitle:(const std::string &)title body:(const std::string &)body {
+  NSDictionary *owned = [[NSDictionary alloc] initWithObjectsAndKeys:COTStringFromUTF8(title), COTTerminalNotificationTitleKey,
+                                                                     COTStringFromUTF8(body), COTTerminalNotificationBodyKey, nil];
+  [self deliverOnMain:^(COTTerminalSession *session, id payload) {
+    NSDictionary *request = payload;
+    id<COTTerminalDelegate> delegate = [[session delegate] retain];
+    if ([delegate respondsToSelector:@selector(terminalSession:didRequestNotificationWithTitle:body:)]) {
+      [delegate terminalSession:session
+          didRequestNotificationWithTitle:[request objectForKey:COTTerminalNotificationTitleKey]
+                                     body:[request objectForKey:COTTerminalNotificationBodyKey]];
+    }
+    [[NSNotificationCenter defaultCenter] postNotificationName:COTTerminalSessionDesktopNotificationRequestNotification
+                                                        object:session
+                                                      userInfo:request];
+    [delegate release];
+  } payload:owned];
+  [owned release];
+}
+
+- (NSURL *)hyperlinkAtLine:(NSUInteger)line column:(NSUInteger)column {
+  if (_grid == NULL) {
+    return nil;
+  }
+  __block std::string uri;
+  dispatch_sync(_terminalQueue, ^{  // the queue never waits on the main thread (see -setScrollbackLineLimit:)
+    if (_grid != NULL) {
+      uri = _grid->hyperlinkAt(line, column);
+    }
+  });
+  return COTLinkURL(uri);
 }
 
 - (NSArray<NSNumber *> *)promptLines {
@@ -1223,6 +1323,7 @@ static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand 
   [_writerTarget release];
 #endif
   [_transportError release];
+  [_workingDirectory release];
   [_configuration release];
   [_snapshotLock release];
   [_snapshot release];

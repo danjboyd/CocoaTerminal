@@ -316,6 +316,12 @@ void TerminalGrid::ingest(const char* bytes, std::size_t length) {
   vterm_input_write(static_cast<VTerm*>(vt_), rewritten.data(), rewritten.size());
   vterm_screen_flush_damage(static_cast<VTermScreen*>(screenPtr_));
   rebuildDirtyVisibleCells();
+  // Links closed in this write keep the text they cover, now that the screen holds it.
+  for (std::size_t i = links_.size(); i-- > 0 && links_[i].pending;) {
+    Hyperlink& link = links_[i];
+    link.text = textBetween(link.fromId, link.fromColumn, link.toId, link.toColumn);
+    link.pending = false;
+  }
   // Commands that finished in this write, now that the screen's text is up to date.
   if (!finishedPending_.empty()) {
     std::vector<ShellMark> finished;
@@ -916,6 +922,10 @@ int TerminalGrid::onSetTermProp(int propRaw, const void* valPtr) {
     break;
   case VTERM_PROP_ALTSCREEN:
     usingAlternateScreen_ = val->boolean != 0;
+    // Links written on the alternate screen go with it.
+    links_.erase(std::remove_if(links_.begin(), links_.end(), [](const Hyperlink& link) { return link.alternate; }),
+                 links_.end());
+    linkOpen_ = false;
     if (usingAlternateScreen_) {
       hasUsedAlternateScreen_ = true;
     }
@@ -1062,22 +1072,121 @@ int TerminalGrid::onScrollbackClear() {
 
 // ---------------------------------------------------------------- shell integration (OSC 133)
 
+// Also hyperlinks (8), the working directory (7) and notifications (9, 777).
 int TerminalGrid::onOSC(int command, const void* fragmentPtr) {
-  if (command != 133) {
+  if (command != 133 && command != 8 && command != 7 && command != 9 && command != 777) {
     return 0;
   }
   const VTermStringFragment* frag = static_cast<const VTermStringFragment*>(fragmentPtr);
   if (frag->initial) {
     oscAccumulator_.clear();
+    oscCommand_ = command;
   }
-  if (oscAccumulator_.size() < 4096) {
+  if (oscAccumulator_.size() < 8192) {
     oscAccumulator_.append(frag->str, frag->len);
   }
   if (frag->final) {
-    onShellMark(oscAccumulator_);
-    oscAccumulator_.clear();
+    std::string payload;
+    payload.swap(oscAccumulator_);
+    if (payload.size() >= 8192) {
+      return 1;  // cut short: not a sequence to act on
+    }
+    switch (oscCommand_) {
+    case 133:
+      onShellMark(payload);
+      break;
+    case 8:
+      onHyperlink(payload);
+      break;
+    case 7:
+      if (payload.compare(0, 7, "file://") == 0 && payload != workingDirectory_) {
+        workingDirectory_ = payload;
+        if (workingDirectoryCallback_) workingDirectoryCallback_(workingDirectory_);
+      }
+      break;
+    case 9: {
+      // ConEmu's subcommands are a number and a ';' (9;4;st;pr is progress): not a notification.
+      std::size_t digits = 0;
+      while (digits < payload.size() && payload[digits] >= '0' && payload[digits] <= '9') ++digits;
+      bool subcommand = digits > 0 && (digits == payload.size() || payload[digits] == ';');
+      if (!subcommand && !payload.empty() && notificationCallback_) notificationCallback_("", payload);
+      break;
+    }
+    case 777:
+      if (payload.compare(0, 7, "notify;") == 0 && notificationCallback_) {
+        std::string rest = payload.substr(7);
+        std::size_t split = rest.find(';');
+        std::string title = split == std::string::npos ? rest : rest.substr(0, split);
+        std::string body = split == std::string::npos ? std::string() : rest.substr(split + 1);
+        notificationCallback_(title, body);
+      }
+      break;
+    }
   }
   return 1;
+}
+
+void TerminalGrid::setWorkingDirectoryCallback(WorkingDirectoryCallback callback) {
+  workingDirectoryCallback_ = std::move(callback);
+}
+
+void TerminalGrid::setNotificationCallback(NotificationCallback callback) {
+  notificationCallback_ = std::move(callback);
+}
+
+// ---------------------------------------------------------------- hyperlinks (OSC 8)
+
+void TerminalGrid::vtermCursor(std::uint64_t* lineId, std::size_t* column) const {
+  // The cursor as libvterm has it now, mid-input: the grid's own copy is only updated after the write.
+  VTermPos cursor;
+  vterm_state_get_cursorpos(vterm_obtain_state(static_cast<VTerm*>(vt_)), &cursor);
+  *lineId = lineBase_ + scrollback_.size() + (std::uint64_t)std::max(0, cursor.row);
+  *column = (std::size_t)std::max(0, cursor.col);
+}
+
+// OSC 8 ; params ; URI opens a link (an empty URI closes it). The params (id=...) only join spans a program split.
+void TerminalGrid::onHyperlink(const std::string& payload) {
+  std::size_t split = payload.find(';');
+  std::string uri = split == std::string::npos ? std::string() : payload.substr(split + 1);
+  if (linkOpen_) closeHyperlink();
+  if (uri.empty()) {
+    return;
+  }
+  openLink_ = Hyperlink();
+  openLink_.uri = uri;
+  openLink_.alternate = usingAlternateScreen_;
+  vtermCursor(&openLink_.fromId, &openLink_.fromColumn);
+  linkOpen_ = true;
+}
+
+void TerminalGrid::closeHyperlink() {
+  linkOpen_ = false;
+  Hyperlink link = openLink_;
+  vtermCursor(&link.toId, &link.toColumn);
+  if (link.alternate != usingAlternateScreen_ ||
+      link.toId < link.fromId || (link.toId == link.fromId && link.toColumn <= link.fromColumn)) {
+    return;  // nothing written, or the cursor went back (a redraw): no span to keep
+  }
+  link.pending = true;
+  links_.push_back(std::move(link));
+  while (links_.size() > 4096) {
+    links_.pop_front();
+  }
+}
+
+std::string TerminalGrid::hyperlinkAt(std::size_t line, std::size_t column) const {
+  std::uint64_t id = lineBase_ + line;
+  for (std::size_t i = links_.size(); i-- > 0;) {
+    const Hyperlink& link = links_[i];
+    if (link.pending || link.alternate != usingAlternateScreen_) continue;
+    bool afterStart = id > link.fromId || (id == link.fromId && column >= link.fromColumn);
+    bool beforeEnd = id < link.toId || (id == link.toId && column < link.toColumn);
+    if (afterStart && beforeEnd && link.fromId >= lineBase_ &&
+        textBetween(link.fromId, link.fromColumn, link.toId, link.toColumn) == link.text) {
+      return link.uri;
+    }
+  }
+  return std::string();
 }
 
 void TerminalGrid::onShellMark(const std::string& payload) {
@@ -1116,6 +1225,9 @@ void TerminalGrid::setCommandFinishedCallback(CommandFinishedCallback callback) 
 void TerminalGrid::dropMarksBefore(std::uint64_t lineId) {
   while (!marks_.empty() && marks_.front().lineId < lineId) {
     marks_.pop_front();
+  }
+  while (!links_.empty() && !links_.front().pending && links_.front().fromId < lineId) {
+    links_.pop_front();
   }
 }
 

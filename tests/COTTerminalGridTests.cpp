@@ -330,6 +330,18 @@ int main() {
     expect(wrap.hyperlinkAt(0, 7) == "https://w.example/" && wrap.hyperlinkAt(1, 2) == "https://w.example/",
            "a link wrapped onto the next line");
     expect(wrap.hyperlinkAt(1, 3).empty() && wrap.hyperlinkAt(0, 6).empty(), "and nothing either side");
+    // Ending exactly at the right margin (the cursor waits on the last column to wrap): the last cell is the link's.
+    cot::TerminalGrid margin(10, 3);
+    std::string atMargin = "1234567\033]8;;https://m.example/\007abc\033]8;;\007";
+    margin.ingest(atMargin.data(), atMargin.size());
+    expect(margin.hyperlinkAt(0, 7) == "https://m.example/" && margin.hyperlinkAt(0, 9) == "https://m.example/",
+           "a link ending at the right margin covers its last cell");
+    // Stopping a cell short of the margin, over blank cells: not extended.
+    cot::TerminalGrid shortOf(10, 3);
+    std::string short1 = "1234567\033]8;;https://s.example/\007ab\033]8;;\007";
+    shortOf.ingest(short1.data(), short1.size());
+    expect(shortOf.hyperlinkAt(0, 8) == "https://s.example/" && shortOf.hyperlinkAt(0, 9).empty(),
+           "a link stopping before the margin isn't extended over a blank cell");
     // On the alternate screen, and gone with it.
     cot::TerminalGrid alt(20, 3);
     std::string altText = "\033[?1049h\033]8;;https://alt/\007ALT\033]8;;\007";

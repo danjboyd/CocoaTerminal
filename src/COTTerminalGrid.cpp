@@ -1163,6 +1163,18 @@ void TerminalGrid::closeHyperlink() {
   linkOpen_ = false;
   Hyperlink link = openLink_;
   vtermCursor(&link.toId, &link.toColumn);
+  // Text that reaches the right margin leaves the cursor on the last column, waiting to wrap, rather than past it, and
+  // libvterm doesn't say which. A character there that isn't blank is taken as the link's last one: the other reading
+  // (the link stopped a cell short, over older text) is the rarer.
+  if (link.toColumn + 1 == columns_) {
+    VTermPos pos;
+    vterm_state_get_cursorpos(vterm_obtain_state(static_cast<VTerm*>(vt_)), &pos);
+    VTermScreenCell cell;
+    if (vterm_screen_get_cell(static_cast<VTermScreen*>(screenPtr_), pos, &cell) && cell.chars[0] != 0 &&
+        cell.chars[0] != ' ') {
+      link.toColumn = columns_;
+    }
+  }
   if (link.alternate != usingAlternateScreen_ ||
       link.toId < link.fromId || (link.toId == link.fromId && link.toColumn <= link.fromColumn)) {
     return;  // nothing written, or the cursor went back (a redraw): no span to keep

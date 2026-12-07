@@ -25,21 +25,37 @@ void COTTerminalViewSelectionPart(void) {}
 }
 
 - (NSURL *)linkAtRow:(NSUInteger)row column:(NSUInteger)column {
+  return [self linkAtRow:row column:column span:NULL];
+}
+
+// With span given, also the link's cells (unchanged when there is none).
+- (NSURL *)linkAtRow:(NSUInteger)row column:(NSUInteger)column span:(COTCellSpan *)span {
   COTTerminalSnapshot *snapshot = [_session currentSnapshot];
   if (snapshot == nil || row >= snapshot->cells.size()) {
     return nil;
   }
   // A link the program wrote (OSC 8) first; else a URL in the text.
-  if (snapshot->maxViewportOffset >= snapshot->viewportOffset) {
-    NSUInteger line = snapshot->maxViewportOffset - snapshot->viewportOffset + row;
-    NSURL *written = [_session hyperlinkAtLine:line column:column];
+  if (snapshot->hasHyperlinks && snapshot->maxViewportOffset >= snapshot->viewportOffset) {
+    NSUInteger top = snapshot->maxViewportOffset - snapshot->viewportOffset;
+    cot::TerminalGrid::HyperlinkSpan cells;
+    NSURL *written = [_session hyperlinkAtLine:top + row column:column span:&cells];
     if (written != nil) {
+      if (span != NULL) {
+        span->startRow = (NSInteger)cells.fromLine - (NSInteger)top;
+        span->startColumn = (NSInteger)cells.fromColumn;
+        span->endRow = (NSInteger)cells.toLine - (NSInteger)top;
+        span->endColumn = (NSInteger)cells.toColumn;
+      }
       return written;
     }
   }
-  std::string url = cot::urlAtColumn(snapshot->cells[row], column);
+  std::size_t start = 0, width = 0;
+  std::string url = cot::urlAtColumn(snapshot->cells[row], column, &start, &width);
   if (url.empty()) {
     return nil;
+  }
+  if (span != NULL) {
+    *span = (COTCellSpan){(NSInteger)row, (NSInteger)start, (NSInteger)row, (NSInteger)(start + width)};
   }
   NSString *string = [NSString stringWithUTF8String:url.c_str()];
   NSURL *link = string != nil ? [NSURL URLWithString:string] : nil;
@@ -48,6 +64,86 @@ void COTTerminalViewSelectionPart(void) {}
     link = escaped != nil ? [NSURL URLWithString:escaped] : nil;
   }
   return link;
+}
+
+- (NSURL *)hoveredLink {
+  return _hoveredLink;
+}
+
+// Underlines a link's cells and shows the pointing hand, or (link nil) stops.
+- (void)setHoveredLink:(NSURL *)link span:(COTCellSpan)span {
+  if (link == nil && _hoveredLink == nil) {
+    return;
+  }
+  BOOL sameCells = span.startRow == _hoverSpan.startRow && span.startColumn == _hoverSpan.startColumn &&
+                   span.endRow == _hoverSpan.endRow && span.endColumn == _hoverSpan.endColumn;
+  if (link != nil && _hoveredLink != nil && sameCells && [link isEqual:_hoveredLink]) {
+    return;
+  }
+  COTTerminalSnapshot *snapshot = [_session currentSnapshot];
+  NSInteger rows = snapshot != nil ? (NSInteger)snapshot->rows : 0;
+  COTCellSpan spans[2] = {_hoverSpan, span};
+  BOOL draw[2] = {_hoveredLink != nil, link != nil};
+  for (int i = 0; i < 2; i++) {
+    for (NSInteger row = MAX(0, spans[i].startRow); draw[i] && row <= spans[i].endRow && row < rows; row++) {
+      [self setNeedsDisplayInRect:[self rectForTerminalRow:(NSUInteger)row snapshot:snapshot]];
+    }
+  }
+  if ((link != nil) != (_hoveredLink != nil)) {
+    [(link != nil ? [NSCursor pointingHandCursor] : [NSCursor arrowCursor]) set];
+  }
+  [link retain];
+  [_hoveredLink release];
+  _hoveredLink = link;
+  _hoverSpan = span;
+}
+
+- (void)mouseMoved:(NSEvent *)event {
+  // A Mac sends these to the first responder wherever the pointer is; the find bar is in front of the text.
+  NSPoint point = [self convertPoint:[event locationInWindow] fromView:nil];
+  if (!NSPointInRect(point, [self bounds]) || (_findField != nil && NSPointInRect(point, [_findField frame]))) {
+    [self mouseExited:event];
+    return;
+  }
+  NSInteger row = 0, column = 0;
+  [self cellCoordinatesForEvent:event row:&row column:&column];
+  if (row == _hoverRow && column == _hoverColumn) {
+    return;
+  }
+  _hoverRow = row;
+  _hoverColumn = column;
+  COTCellSpan span = {0, 0, 0, 0};
+  NSURL *link = row >= 0 ? [self linkAtRow:(NSUInteger)row column:(NSUInteger)column span:&span] : nil;
+  [self setHoveredLink:link span:span];
+}
+
+- (void)mouseEntered:(NSEvent *)event {
+  (void)event;
+  _hoverRow = -1;
+}
+
+- (void)mouseExited:(NSEvent *)event {
+  (void)event;
+  _hoverRow = -1;
+  [self setHoveredLink:nil span:(COTCellSpan){0, 0, 0, 0}];
+}
+
+// The tracking rectangle says when the pointer leaves the view; it belongs to the window, so it goes when the view
+// does, and follows the view's size.
+- (void)updateHoverTracking {
+  [self removeHoverTracking];
+  if ([self window] != nil) {
+    [[self window] setAcceptsMouseMovedEvents:YES];
+    _hoverTracking = [self addTrackingRect:[self bounds] owner:self userData:NULL assumeInside:NO];
+    _hoverTracked = YES;
+  }
+}
+
+- (void)removeHoverTracking {
+  if (_hoverTracked) {
+    [self removeTrackingRect:_hoverTracking];
+    _hoverTracked = NO;
+  }
 }
 
 - (BOOL)openLink:(NSURL *)url {

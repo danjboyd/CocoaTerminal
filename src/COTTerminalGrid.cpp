@@ -1186,7 +1186,7 @@ void TerminalGrid::closeHyperlink() {
   }
 }
 
-std::string TerminalGrid::hyperlinkAt(std::size_t line, std::size_t column) const {
+std::string TerminalGrid::hyperlinkAt(std::size_t line, std::size_t column, HyperlinkSpan* span) const {
   std::uint64_t id = lineBase_ + line;
   for (std::size_t i = links_.size(); i-- > 0;) {
     const Hyperlink& link = links_[i];
@@ -1195,6 +1195,12 @@ std::string TerminalGrid::hyperlinkAt(std::size_t line, std::size_t column) cons
     bool beforeEnd = id < link.toId || (id == link.toId && column < link.toColumn);
     if (afterStart && beforeEnd && link.fromId >= lineBase_ &&
         textBetween(link.fromId, link.fromColumn, link.toId, link.toColumn) == link.text) {
+      if (span != nullptr) {
+        span->fromLine = (std::size_t)(link.fromId - lineBase_);
+        span->fromColumn = link.fromColumn;
+        span->toLine = (std::size_t)(link.toId - lineBase_);
+        span->toColumn = link.toColumn;
+      }
       return link.uri;
     }
   }

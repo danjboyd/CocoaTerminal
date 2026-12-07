@@ -311,7 +311,7 @@ static std::uint32_t COTRGB(NSColor *color) {
       out.drawBackground = inSelection || !defaultBackground;
       out.bold = cell.attributes.bold;
       out.italic = cell.attributes.italic;
-      out.underline = cell.attributes.underline;
+      out.underline = cell.attributes.underline || (_hoveredLink != nil && COTSpanHasCell(_hoverSpan, r, c));
       out.strike = cell.attributes.strike && !cell.attributes.hidden;
       if (!cell.attributes.hidden && !cell.text.empty() && cell.text != " ") {
         if ((unsigned char)cell.text[0] >= 0x80) {

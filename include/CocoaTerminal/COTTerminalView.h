@@ -61,6 +61,9 @@ extern NSString *const COTTerminalExitStatusUserInfoKey;
 /// see -[COTTerminalSession hyperlinkAtLine:column:]), else a URL in the text. Ctrl-click (Cmd-click on a Mac) opens
 /// it with -openLink:. On Windows, -openLink: opens the folder of a file link to something runnable, never the file.
 - (nullable NSURL *)linkAtRow:(NSUInteger)row column:(NSUInteger)column;
+/// The link under the mouse pointer, which the view underlines, or nil. (The view has its window send mouse-moved
+/// events.)
+@property (nonatomic, readonly, nullable) NSURL *hoveredLink;
 /// Opens a link in the system's browser or mail program. A subclass can override it to open links its own way.
 - (BOOL)openLink:(NSURL *)url;
 

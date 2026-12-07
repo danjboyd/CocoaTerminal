@@ -160,7 +160,12 @@ public:
   // and column (numbered as in findText), or "" if none. libvterm keeps no link in its cells, so a link is the span
   // the cursor wrote between OSC 8's open and close, and the text that was there then: one whose text has since been
   // overwritten (or moved, on a full-screen program's redraw) no longer counts.
-  std::string hyperlinkAt(std::size_t line, std::size_t column) const;
+  // With span given, also where the link is: from its first cell up to (not including) toLine, toColumn.
+  struct HyperlinkSpan {
+    std::size_t fromLine = 0, fromColumn = 0, toLine = 0, toColumn = 0;
+  };
+  std::string hyperlinkAt(std::size_t line, std::size_t column, HyperlinkSpan* span = nullptr) const;
+  bool hasHyperlinks() const { return !links_.empty(); }
 
   // The working directory a shell reported (OSC 7, a file:// URL), "" until one does.
   using WorkingDirectoryCallback = std::function<void(const std::string& url)>;

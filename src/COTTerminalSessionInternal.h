@@ -32,6 +32,7 @@
   NSUInteger scrollbackLineCount;
   NSUInteger viewportOffset;
   NSUInteger maxViewportOffset;
+  BOOL hasHyperlinks;  // the program has written some (OSC 8)
   std::vector<bool> dirtyRows;
   BOOL fullRedraw;
   NSString *title;
@@ -42,5 +43,7 @@
 
 - (COTTerminalSnapshot *)currentSnapshot;
 - (NSArray<NSNumber *> *)takeDirtyRows;
+// -hyperlinkAtLine:column:, and where the link is (unchanged when there is none).
+- (NSURL *)hyperlinkAtLine:(NSUInteger)line column:(NSUInteger)column span:(cot::TerminalGrid::HyperlinkSpan *)span;
 
 @end

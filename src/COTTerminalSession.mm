@@ -369,6 +369,7 @@ struct COTOutputBatch {
   snapshot->scrollbackLineCount = _grid->scrollbackLineCount();
   snapshot->viewportOffset = _grid->viewportOffset();
   snapshot->maxViewportOffset = _grid->maxViewportOffset();
+  snapshot->hasHyperlinks = _grid->hasHyperlinks();
   snapshot->fullRedraw = _grid->fullRedrawPending();
   _grid->getAndClearDirtyRows(snapshot->dirtyRows);
   _grid->clearFullRedrawPending();
@@ -1148,16 +1149,7 @@ static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand 
 }
 
 - (NSURL *)hyperlinkAtLine:(NSUInteger)line column:(NSUInteger)column {
-  if (_grid == NULL) {
-    return nil;
-  }
-  __block std::string uri;
-  dispatch_sync(_terminalQueue, ^{  // the queue never waits on the main thread (see -setScrollbackLineLimit:)
-    if (_grid != NULL) {
-      uri = _grid->hyperlinkAt(line, column);
-    }
-  });
-  return COTLinkURL(uri);
+  return [self hyperlinkAtLine:line column:column span:NULL];
 }
 
 - (NSArray<NSNumber *> *)promptLines {
@@ -1968,6 +1960,19 @@ static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand 
 @end
 
 @implementation COTTerminalSession (Internal)
+
+- (NSURL *)hyperlinkAtLine:(NSUInteger)line column:(NSUInteger)column span:(cot::TerminalGrid::HyperlinkSpan *)span {
+  if (_grid == NULL) {
+    return nil;
+  }
+  __block std::string uri;
+  dispatch_sync(_terminalQueue, ^{  // the queue never waits on the main thread (see -setScrollbackLineLimit:)
+    if (_grid != NULL) {
+      uri = _grid->hyperlinkAt(line, column, span);
+    }
+  });
+  return COTLinkURL(uri);
+}
 
 - (COTTerminalSnapshot *)currentSnapshot {
   [_snapshotLock lock];

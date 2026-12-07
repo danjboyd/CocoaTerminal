@@ -33,6 +33,16 @@ void COTTerminalViewInputPart(void);
 void COTTerminalViewSelectionPart(void);
 void COTTerminalViewOpenGLPart(void);
 
+// Cells in reading order, from a start up to (not including) an end. Rows are the view's.
+typedef struct {
+  NSInteger startRow, startColumn, endRow, endColumn;
+} COTCellSpan;
+
+static inline BOOL COTSpanHasCell(COTCellSpan span, NSInteger row, NSInteger column) {
+  return (row > span.startRow || (row == span.startRow && column >= span.startColumn)) &&
+         (row < span.endRow || (row == span.endRow && column < span.endColumn));
+}
+
 @interface COTTerminalView () {
   COTTerminalSession *_session;
   NSDictionary *_textAttributes;
@@ -80,6 +90,14 @@ void COTTerminalViewOpenGLPart(void);
   NSUInteger _findLine;
   NSUInteger _findColumn;
   BOOL _findCaseSensitive;
+  // The link under the pointer (nil: none) and its cells, underlined: from the start up to, not including, the end, in
+  // view rows (either may be off screen). And the cell the pointer was last looked up at (row -1: look again).
+  NSURL *_hoveredLink;
+  COTCellSpan _hoverSpan;
+  NSInteger _hoverRow;
+  NSInteger _hoverColumn;
+  NSTrackingRectTag _hoverTracking;
+  BOOL _hoverTracked;
 }
 @end
 
@@ -110,6 +128,10 @@ void COTTerminalViewOpenGLPart(void);
 - (void)updateInputMethodPositionWithSnapshot:(COTTerminalSnapshot *)snapshot;
 // COTTerminalView+Selection.mm: selection, clipboard, search, links, prompts
 - (NSURL *)linkForEvent:(NSEvent *)event;
+- (NSURL *)linkAtRow:(NSUInteger)row column:(NSUInteger)column span:(COTCellSpan *)span;
+- (void)setHoveredLink:(NSURL *)link span:(COTCellSpan)span;
+- (void)updateHoverTracking;
+- (void)removeHoverTracking;
 - (void)setFindCaseSensitive:(BOOL)caseSensitive;
 - (BOOL)findText:(NSString *)text backwards:(BOOL)backwards;
 - (void)revealLine:(NSUInteger)line column:(NSUInteger)column width:(NSUInteger)width;

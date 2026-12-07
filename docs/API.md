@@ -88,7 +88,7 @@ numbers of the rest. To turn a view row into a line: `scrollbackLineCount - view
 | Sequence | What the program gets | API |
 |---|---|---|
 | OSC 133 A/B/C/D | Shell integration: prompts and finished commands (text, output, exit status) | `promptLines`, `lastFinishedCommand`, `didFinishCommand:`; view `scrollToPreviousPrompt` / `scrollToNextPrompt` |
-| OSC 8 | Hyperlinks over text | session `hyperlinkAtLine:column:`; view `linkAtRow:column:` (also finds URLs in plain text), Ctrl-click (Cmd-click on a Mac) → `openLink:` |
+| OSC 8 | Hyperlinks over text | session `hyperlinkAtLine:column:`; view `linkAtRow:column:` (also finds URLs in plain text), underlined under the pointer (`hoveredLink`), Ctrl-click (Cmd-click on a Mac) → `openLink:` |
 | OSC 7 | Working directory | `workingDirectory`, `didChangeWorkingDirectory:` |
 | OSC 9, OSC 777;notify | Desktop notification request | `didRequestNotificationWithTitle:body:` |
 | OSC 52 | Clipboard write, and read (`?`) | `lastClipboardWrite`, `clipboardWriteCount`; a read asks the pasteboard on the main thread |

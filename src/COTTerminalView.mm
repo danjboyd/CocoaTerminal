@@ -205,6 +205,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
     _findLine = NSNotFound;
     _pendingDirtyRows = [[NSMutableIndexSet alloc] init];
     _paintedCursorRow = NSNotFound;
+    _hoverRow = -1;
     _perfLoggingEnabled = getenv("COCOATERMINAL_PERF_LOG") != NULL;
     _perfLastLogTime = [NSDate timeIntervalSinceReferenceDate];
     [self rebuildTextAttributes];
@@ -228,6 +229,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
     _findLine = NSNotFound;
     _pendingDirtyRows = [[NSMutableIndexSet alloc] init];
     _paintedCursorRow = NSNotFound;
+    _hoverRow = -1;
     _perfLoggingEnabled = getenv("COCOATERMINAL_PERF_LOG") != NULL;
     _perfLastLogTime = [NSDate timeIntervalSinceReferenceDate];
     [self rebuildTextAttributes];
@@ -267,6 +269,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   [_findField setTarget:nil];
   [_findField release];
   [_findText release];
+  [_hoveredLink release];
   [super dealloc];
 }
 
@@ -576,7 +579,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
         if (!hidden && !drawnHere && !cell.text.empty() && cell.text.size() > 1) runHasNonASCII = true;
       }
 
-      if (cell.attributes.underline) {
+      if (cell.attributes.underline || (_hoveredLink != nil && COTSpanHasCell(_hoverSpan, rowIndex, columnIndex))) {
         flushRun();
         [foreground setFill];
         NSRectFill(NSMakeRect(x, y, cellRectWidth, 1.0));
@@ -671,6 +674,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
 - (void)viewFrameDidChange:(NSNotification *)notification {
   (void)notification;
   [self scheduleTerminalSizeUpdate];
+  [self updateHoverTracking];
   [self setNeedsDisplay:YES];
 }
 
@@ -869,9 +873,17 @@ static NSArray *COTTerminalRepaintModes(void) {
 // -viewDidUnhide: a view shown again is found by the recheck below.)
 - (void)viewDidMoveToWindow {
   [super viewDidMoveToWindow];
+  [self updateHoverTracking];
   if ([self window] != nil && _pendingFullRedraw) {
     [self scheduleScreenUpdate];
   }
+}
+
+- (void)viewWillMoveToWindow:(NSWindow *)window {
+  [self removeHoverTracking];
+  [self setHoveredLink:nil span:(COTCellSpan){0, 0, 0, 0}];
+  _hoverRow = -1;
+  [super viewWillMoveToWindow:window];
 }
 
 // Moved into a scroll view (or out of one): the surface goes at once, before it draws unclipped; or comes back on the
@@ -940,6 +952,17 @@ static NSArray *COTTerminalRepaintModes(void) {
     _pendingFullRedraw = YES;
     [self scheduleHiddenRecheck];
     return;
+  }
+
+  // A link under the pointer whose rows changed may not be there any more: the next move of the mouse looks again.
+  // (Not here: asking the session for a link waits for its queue, which is busy just when there's much output.)
+  _hoverRow = -1;
+  if (_hoveredLink != nil) {
+    BOOL changed = _pendingFullRedraw;
+    for (NSInteger row = MAX(0, _hoverSpan.startRow); !changed && row <= _hoverSpan.endRow; row++) {
+      changed = [_pendingDirtyRows containsIndex:(NSUInteger)row];
+    }
+    if (changed) [self setHoveredLink:nil span:(COTCellSpan){0, 0, 0, 0}];
   }
 
   // The cursor's old row and its new one join the rows whose text changed.

@@ -379,5 +379,47 @@ int main() {
     expect(notes.size() == 3 && notes[2].first == "OnlyTitle" && notes[2].second.empty(), "a title alone");
   }
 
+  {
+    // What the grid filters from its input, a byte at a time as well as whole.
+    auto line = [](const std::string& text, bool bytewise) {
+      cot::TerminalGrid grid(20, 3);
+      if (bytewise) {
+        for (char c : text) grid.ingest(&c, 1);
+      } else {
+        grid.ingest(text.data(), text.size());
+      }
+      std::string first = grid.visibleLines()[0];
+      first.erase(first.find_last_not_of(' ') + 1);
+      return first;
+    };
+    for (bool bytewise : {false, true}) {
+      expect(line("caf\303\251 \342\224\200|", bytewise) == "caf\303\251 \342\224\200|", "UTF-8 text");
+      expect(line("a\377b", bytewise) == "a\357\277\275" "b", "a byte that isn't UTF-8 becomes U+FFFD");
+      expect(line("ab\033[3bc", bytewise) == "abbbbc", "REP repeats the last character");
+      expect(line("\033[1;31mred\033[0m", bytewise) == "red", "a colour isn't text");
+      expect(line("\033[3\030x", bytewise) == "x", "CAN ends a sequence");
+      expect(line("a\033#6b", bytewise) == "ab", "a double-size line stays single");
+    }
+    cot::FaintRewriter rewriter;
+    expect(rewriter.rewrite("a\033", 2) == "a" && rewriter.rewrite("[1", 2).empty() && rewriter.rewrite("Cb", 2) == "\033[1Cb",
+           "a sequence waits until it's whole");
+    expect(rewriter.rewrite("\033#6x", 4) == "x", "double-size lines are dropped");
+    expect(rewriter.rewrite("\033[007C", 6) == "\033[7C", "leading zeros go");
+
+    cot::TerminalGrid narrow(1, 4);
+    expect(narrow.columns() == 2, "at least two columns");
+    narrow.resize(10, 4);
+    narrow.resize(1, 4);
+    expect(narrow.columns() == 2, "at least two columns, resized");
+
+    cot::TerminalGrid margins(20, 10);
+    std::string text = "\033[2;3r";
+    margins.ingest(text.data(), text.size());
+    margins.resize(20, 8);
+    text = "\033[3;1H\n";
+    margins.ingest(text.data(), text.size());
+    expect(margins.cursorRow() == 3, "a smaller screen has no scroll margins");
+  }
+
   return 0;
 }

@@ -13,6 +13,8 @@ namespace cot {
 
 namespace {
 
+// Room for a double-width character.
+static constexpr std::size_t kMinimumTerminalColumns = 2;
 constexpr std::size_t kMaximumTerminalColumns = 1000;
 constexpr std::size_t kMaximumTerminalRows = 1000;
 
@@ -123,7 +125,7 @@ static const VTermScreenCallbacks kScreenCallbacks = {
 };
 
 TerminalGrid::TerminalGrid(std::size_t columns, std::size_t rows)
-    : columns_(std::max<std::size_t>(columns, 1)),
+    : columns_(std::max(columns, kMinimumTerminalColumns)),
       rows_(std::max<std::size_t>(rows, 1)) {
   screen_.assign(rows_, std::vector<TerminalCell>(columns_, makeBlankCell()));
   visibleLines_.assign(rows_, std::string(columns_, ' '));
@@ -211,17 +213,42 @@ void TerminalGrid::resize(std::size_t columns, std::size_t rows) {
   if (vt_ == nullptr) {
     return;
   }
-  std::size_t newCols = std::min(std::max<std::size_t>(columns, 1), kMaximumTerminalColumns);
+  std::size_t newCols = std::min(std::max(columns, kMinimumTerminalColumns), kMaximumTerminalColumns);
   std::size_t newRows = std::min(std::max<std::size_t>(rows, 1), kMaximumTerminalRows);
   if (newCols == columns_ && newRows == rows_) {
     return;
+  }
+  if (newRows < rows_ || newCols < columns_) {
+    // Scroll margins don't survive a smaller screen (xterm's don't either). Setting them homes the cursor, so put it
+    // back; with no margins the address is absolute, origin mode or not.
+    VTermPos cursor;
+    vterm_state_get_cursorpos(vterm_obtain_state(static_cast<VTerm*>(vt_)), &cursor);
+    std::string reset = "#@[r@[s@[?69l@[" + std::to_string(cursor.row + 1) + ";" + std::to_string(cursor.col + 1) + "H";
+    std::replace(reset.begin(), reset.end(), '@', static_cast<char>(0x1b));
+    reset[0] = 0x18;  // CAN: out of a sequence the last write ended inside
+    vterm_input_write(static_cast<VTerm*>(vt_), reset.data(), reset.size());
   }
   vterm_set_size(static_cast<VTerm*>(vt_), static_cast<int>(newRows), static_cast<int>(newCols));
   columns_ = newCols;
   rows_ = newRows;
   dirtyRows_.assign(rows_, true);
+  syncCursor();
   markAllDirty();
   rebuildVisibleCells();
+}
+
+// libvterm doesn't report every move (one it corrects on the way to where the cursor already was): where it is now.
+void TerminalGrid::syncCursor() {
+  VTermPos cursor;
+  vterm_state_get_cursorpos(vterm_obtain_state(static_cast<VTerm*>(vt_)), &cursor);
+  std::size_t row = std::min<std::size_t>((std::size_t)std::max(0, cursor.row), rows_ - 1);
+  std::size_t column = std::min<std::size_t>((std::size_t)std::max(0, cursor.col), columns_ - 1);
+  if (row != cursorRow_ || column != cursorCol_) {
+    markRowDirty(static_cast<int>(cursorRow_));
+    cursorRow_ = row;
+    cursorCol_ = column;
+    markRowDirty(static_cast<int>(cursorRow_));
+  }
 }
 
 std::string FaintRewriter::rewriteParameters(const std::string& parameters) {
@@ -258,47 +285,187 @@ std::string FaintRewriter::rewriteParameters(const std::string& parameters) {
   return out;
 }
 
+// The most parameters in one control sequence; each number is at most five digits.
+static constexpr std::size_t kMaximumParameters = 14;
+
+static std::string boundedParameters(const std::string& parameters) {
+  std::string out;
+  std::string number;
+  auto flush = [&] {
+    std::size_t first = number.find_first_not_of('0');
+    if (first == std::string::npos) first = number.empty() ? 0 : number.size() - 1;
+    out += number.size() - first > 5 ? std::string("99999") : number.substr(first);
+    number.clear();
+  };
+  for (char c : parameters) {
+    if (c == ';' || c == ':') {
+      flush();
+      out += c;
+    } else {
+      number += c;
+    }
+  }
+  flush();
+  return out;
+}
+
+// The first parameters, at most the maximum.
+static std::string firstParameters(const std::string& parameters) {
+  std::size_t count = 1;
+  for (std::size_t i = 0; i < parameters.size(); ++i) {
+    if ((parameters[i] == ';' || parameters[i] == ':') && ++count > kMaximumParameters) return parameters.substr(0, i);
+  }
+  return parameters;
+}
+
+// An SGR of any length, as one or more short enough, a colour's parameters kept together.
+static void appendSGR(std::string& out, const std::string& parameters) {
+  std::vector<std::string> tokens;
+  for (std::size_t start = 0;;) {
+    std::size_t semi = parameters.find(';', start);
+    tokens.push_back(parameters.substr(start, semi == std::string::npos ? std::string::npos : semi - start));
+    if (semi == std::string::npos) break;
+    start = semi + 1;
+  }
+  std::string current;
+  std::size_t count = 0;
+  for (std::size_t i = 0; i < tokens.size();) {
+    std::size_t end = i + 1;
+    if ((tokens[i] == "38" || tokens[i] == "48" || tokens[i] == "58") && end < tokens.size()) {
+      std::size_t more = tokens[end] == "5" ? 2 : tokens[end] == "2" ? 4 : 0;
+      end = std::min(tokens.size(), end + more);
+    }
+    std::string group;
+    std::size_t size = 0;
+    for (; i < end; ++i) {
+      if (size > 0) group += ';';
+      group += tokens[i];
+      size += 1 + (std::size_t)std::count(tokens[i].begin(), tokens[i].end(), ':');
+    }
+    if (size > kMaximumParameters) continue;  // nothing means this
+    if (count > 0 && count + size > kMaximumParameters) {
+      out += "\x1b[" + current + "m";
+      current.clear();
+      count = 0;
+    }
+    if (count > 0) current += ';';
+    current += group;
+    count += size;
+  }
+  if (count > 0) out += "\x1b[" + current + "m";
+}
+
+void FaintRewriter::finishCSI(std::string& out, char final) {
+  std::size_t leader = pending_.find_first_not_of("<=>?");
+  if (leader == std::string::npos) leader = pending_.size();
+  std::size_t end = pending_.find_first_not_of("0123456789:;", leader);
+  if (end == std::string::npos) end = pending_.size();
+  for (std::size_t i = end; i < pending_.size(); ++i) {
+    if (pending_[i] > 0x2f) return;  // malformed: not a sequence
+  }
+  bool plain = leader == 0 && end == pending_.size();
+  std::string parameters = boundedParameters(pending_.substr(leader, end - leader));
+  if (final == 'm' && plain) {
+    appendSGR(out, rewriteParameters(parameters));
+    return;
+  }
+  // REP, the last character again: written out here, at most a row of it, and not passed on.
+  if (final == 'b' && plain) {
+    std::size_t count = std::max(1, std::atoi(parameters.c_str()));
+    if (repeatable_ != 0) out.append(std::min(count, maximumRepeat), repeatable_);
+    return;
+  }
+  out += "\x1b[" + pending_.substr(0, std::min<std::size_t>(leader, 4)) + firstParameters(parameters) +
+         pending_.substr(end, 4) + final;
+}
+
 std::string FaintRewriter::rewrite(const char* bytes, std::size_t length) {
   std::string out;
   out.reserve(length + 8);
   for (std::size_t i = 0; i < length; ++i) {
     unsigned char c = static_cast<unsigned char>(bytes[i]);
-    switch (state_) {
-    case State::Ground:
-      if (c == 0x1b) { state_ = State::Escape; } else { out += static_cast<char>(c); }
-      break;
-    case State::Escape:
-      if (c == '[') {
-        state_ = State::Csi;
-        pending_.clear();
-      } else if (c == 0x1b) {
-        out += '\x1b';  // the first ESC was on its own; this one may start a sequence
+    if (c == 0 || c == 0x7f) continue;  // they do nothing
+    if (c == 0x1b) {  // starts a sequence, and ends one that wasn't finished
+      state_ = State::Escape;
+      pending_.clear();
+      continue;
+    }
+    if (state_ == State::Ground) {
+      out += static_cast<char>(c);
+      repeatable_ = c >= 0x20 && c < 0x7f ? static_cast<char>(c) : 0;
+      continue;
+    }
+    if (c == 0x18 || c == 0x1a || c >= 0x80) {  // CAN, SUB, or no part of a sequence: it's over, and does nothing
+      out += static_cast<char>(c);
+      repeatable_ = 0;
+      state_ = State::Ground;
+    } else if (c < 0x20) {  // a control inside a sequence acts at once, and the sequence goes on
+      out += static_cast<char>(c);
+    } else if (state_ == State::Csi) {
+      if (c < 0x40) {
+        if (pending_.size() < 1024) pending_ += static_cast<char>(c);
       } else {
-        out += '\x1b';
-        out += static_cast<char>(c);
+        finishCSI(out, static_cast<char>(c));
+        repeatable_ = 0;
         state_ = State::Ground;
       }
-      break;
-    case State::Csi:
-      if (c >= 0x30 && c <= 0x3f) {
-        pending_ += static_cast<char>(c);
-        if (pending_.size() > 256) { out += "\x1b["; out += pending_; pending_.clear(); state_ = State::Ground; }
-      } else if (c == 'm' && (pending_.empty() || (pending_[0] >= '0' && pending_[0] <= ';'))) {
-        out += "\x1b[";
-        out += rewriteParameters(pending_);
-        out += 'm';
-        state_ = State::Ground;
-      } else {
-        // Any other CSI (or an intermediate, a control byte): as it came.
-        out += "\x1b[";
+    } else if (c < 0x30) {
+      if (pending_.size() < 4) pending_ += static_cast<char>(c);
+    } else if (c == '[' && pending_.empty()) {
+      state_ = State::Csi;
+    } else {
+      // Not the double-size lines (ESC # 3 to 6), which the view doesn't draw.
+      if (!(pending_ == "#" && c >= '3' && c <= '6')) {
+        out += '\x1b';
         out += pending_;
         out += static_cast<char>(c);
-        state_ = State::Ground;
       }
-      break;
+      // DECRC, then a CSI that does nothing (a private mode there isn't).
+      if (c == '8' && pending_.empty()) out += "\x1b[?99999l";
+      repeatable_ = 0;
+      state_ = State::Ground;
     }
   }
   return out;
+}
+
+// Makes text valid UTF-8: U+FFFD for what isn't, and no C1 controls (U+0080 to U+009F). Returns what's left at the end of a character whose rest hasn't come, and takes it off the text.
+static std::string makeValidUTF8(std::string& text) {
+  std::size_t at = 0;
+  while (at < text.size() && static_cast<unsigned char>(text[at]) < 0x80) ++at;
+  if (at == text.size()) return std::string();
+  std::string out = text.substr(0, at);
+  out.reserve(text.size() + 8);
+  std::string partial;
+  while (at < text.size()) {
+    unsigned char c = static_cast<unsigned char>(text[at]);
+    if (c < 0x80) {
+      out += static_cast<char>(c);
+      ++at;
+      continue;
+    }
+    std::size_t size = c >= 0xc2 && c <= 0xdf ? 2 : c >= 0xe0 && c <= 0xef ? 3 : c >= 0xf0 && c <= 0xf4 ? 4 : 0;
+    std::size_t have = size > 0 ? 1 : 0;
+    while (have > 0 && have < size && at + have < text.size()) {
+      unsigned char next = static_cast<unsigned char>(text[at + have]);
+      unsigned char low = have > 1 ? 0x80 : c == 0xe0 ? 0xa0 : c == 0xf0 ? 0x90 : 0x80;
+      unsigned char high = have > 1 ? 0xbf : c == 0xed ? 0x9f : c == 0xf4 ? 0x8f : 0xbf;
+      if (next < low || next > high) break;
+      ++have;
+    }
+    if (size > 0 && have == size) {
+      if (!(c == 0xc2 && static_cast<unsigned char>(text[at + 1]) < 0xa0)) out.append(text, at, size);
+      at += size;
+    } else if (size > 0 && at + have == text.size()) {
+      partial = text.substr(at);
+      break;
+    } else {
+      out += "\xef\xbf\xbd";
+      at += std::max<std::size_t>(have, 1);
+    }
+  }
+  text.swap(out);
+  return partial;
 }
 
 void TerminalGrid::ingest(const char* bytes, std::size_t length) {
@@ -312,9 +479,17 @@ void TerminalGrid::ingest(const char* bytes, std::size_t length) {
     }
   }
   snoopPrivateModes(bytes, length);
+  faint_.maximumRepeat = columns_;
   std::string rewritten = faint_.rewrite(bytes, length);
+  // A character cut by the end of the write waits for the rest: libvterm would draw its pieces as U+FFFD.
+  if (!partialCharacter_.empty()) {
+    rewritten.insert(0, partialCharacter_);
+    partialCharacter_.clear();
+  }
+  partialCharacter_ = makeValidUTF8(rewritten);
   vterm_input_write(static_cast<VTerm*>(vt_), rewritten.data(), rewritten.size());
   vterm_screen_flush_damage(static_cast<VTermScreen*>(screenPtr_));
+  syncCursor();
   rebuildDirtyVisibleCells();
   // Links closed in this write keep the text they cover, now that the screen holds it.
   for (std::size_t i = links_.size(); i-- > 0 && links_[i].pending;) {
@@ -390,7 +565,7 @@ void TerminalGrid::snoopPrivateModes(const char* bytes, std::size_t length) {
         }
         snoopState_ = SnoopState::Ground;
       } else {
-        snoopBuffer_.push_back(static_cast<char>(b));
+        if (snoopBuffer_.size() < 1024) snoopBuffer_.push_back(static_cast<char>(b));
       }
       break;
     }
@@ -1001,6 +1176,9 @@ int TerminalGrid::onScrollbackPop(int cols, void* cellsPtr) {
   }
   std::vector<TerminalCell> line = std::move(scrollback_.back());
   scrollback_.pop_back();
+  if (viewportOffset_ > scrollback_.size()) {
+    setViewportOffset(scrollback_.size());
+  }
   int n = std::min(static_cast<int>(line.size()), cols);
   for (int c = 0; c < n; ++c) {
     std::memset(&cells[c], 0, sizeof(cells[c]));
@@ -1060,6 +1238,13 @@ int TerminalGrid::onScrollbackPop(int cols, void* cellsPtr) {
                       static_cast<uint8_t>(src.attributes.background.blue));
     }
   }
+  // A line narrower than the screen: the rest is blank.
+  for (int c = n; c < cols; ++c) {
+    std::memset(&cells[c], 0, sizeof(cells[c]));
+    cells[c].width = 1;
+    cells[c].fg.type = VTERM_COLOR_RGB | VTERM_COLOR_DEFAULT_FG;
+    cells[c].bg.type = VTERM_COLOR_RGB | VTERM_COLOR_DEFAULT_BG;
+  }
   return 1;
 }
 
@@ -1067,6 +1252,9 @@ int TerminalGrid::onScrollbackClear() {
   lineBase_ += scrollback_.size();
   scrollback_.clear();
   dropMarksBefore(lineBase_);
+  if (viewportOffset_ > 0) {
+    setViewportOffset(0);
+  }
   return 1;
 }
 
@@ -1258,6 +1446,7 @@ std::vector<std::size_t> TerminalGrid::promptLines() const {
     }
     if (prompt && mark.lineId >= lineBase_) {
       std::size_t line = (std::size_t)(mark.lineId - lineBase_);
+      if (line >= lineCount()) continue;  // the screen got shorter: the line is gone
       if (lines.empty() || lines.back() != line) lines.push_back(line);
     }
   }

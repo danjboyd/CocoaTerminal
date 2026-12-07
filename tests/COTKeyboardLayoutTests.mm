@@ -81,6 +81,11 @@ static void Deliver(NSView *view) {
 }
 
 static void Press(NSView *view, HWND window, HKL layout, UINT vk, bool altGr) {
+  // Making the window key can put the user's own layout back on this thread.
+  if (GetKeyboardLayout(0) != layout) {
+    std::cout << "(the layout had changed: activated again)\n";
+    ActivateKeyboardLayout(layout, 0);
+  }
   UINT scan = MapVirtualKeyExW(vk, MAPVK_VK_TO_VSC, layout);
   BYTE state[256];
   GetKeyboardState(state);

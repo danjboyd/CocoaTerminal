@@ -110,6 +110,9 @@ link's text needn't say where it goes. Override `openLink:` in a subclass to ope
 `-sendInput:` (refused in Observe) or `-trySendInput:`, which says whether it was accepted, backpressured (over 1 MiB
 pending), closed or failed. Neither retries.
 
+`keyboardCapturePolicy` says who gets a key first while the view has the focus: the terminal (the default), the host's
+main menu (`HostPreferred`), or the program alone, with the view's own shortcuts off (`TerminalExclusive`).
+
 ## Rendering
 
 `renderer` chooses Cairo, OpenGL or Automatic (the default: OpenGL only where it can draw straight into the window
@@ -123,7 +126,6 @@ the last frame, with frame counters; its documented keys are supported API.
   the command and notification keys) keep their meaning.
 - Anything in `src/` (including `COTTerminalSessionInternal.h` and the C++ grid) is not API and changes freely.
 - The library is pre-1.0: a public method may still change, and when one does the commit says so.
-- `keyboardCapturePolicy` is stored but nothing acts on it yet.
 
 ## Environment variables
 

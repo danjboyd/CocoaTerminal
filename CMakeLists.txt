@@ -228,6 +228,11 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_link_libraries(CocoaTerminalLinkHoverTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalLinkHoverTests COMMAND CocoaTerminalLinkHoverTests)
 
+  add_executable(CocoaTerminalKeyPolicyTests tests/COTKeyPolicyTests.mm)
+  set_target_properties(CocoaTerminalKeyPolicyTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalKeyPolicyTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalKeyPolicyTests COMMAND CocoaTerminalKeyPolicyTests)
+
   add_executable(CocoaTerminalShellIntegrationTests tests/COTShellIntegrationTests.mm)
   set_target_properties(CocoaTerminalShellIntegrationTests PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_link_libraries(CocoaTerminalShellIntegrationTests PRIVATE CocoaTerminal::CocoaTerminal)

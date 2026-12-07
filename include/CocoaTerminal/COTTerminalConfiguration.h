@@ -7,6 +7,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// Who gets a key the host's menu and the terminal both want, while the terminal view has the focus.
+/// TerminalDefault: the terminal's program first (Ctrl+letter), then the view's own shortcuts (copy, paste, find, zoom,
+/// scrolling), then the host's menu. HostPreferred: the host's main menu first; on GNUstep, where the Ctrl key is often
+/// Command, a menu item on "c" then takes Ctrl+C from the program. TerminalExclusive: the program gets every key that
+/// reaches the view; the view's shortcuts are off and the host's menu gets none.
 typedef NS_ENUM(NSInteger, COTKeyboardCapturePolicy) {
   COTKeyboardCapturePolicyTerminalDefault = 0,
   COTKeyboardCapturePolicyHostPreferred = 1,

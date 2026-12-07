@@ -132,6 +132,15 @@ static unsigned short COTMacKeyCode(NSEvent *event) {
     return [super performKeyEquivalent:event];
   }
 
+  COTKeyboardCapturePolicy policy = [[_session configuration] keyboardCapturePolicy];
+  if (policy == COTKeyboardCapturePolicyTerminalExclusive) {
+    [self keyDown:event];
+    return YES;
+  }
+  if (policy == COTKeyboardCapturePolicyHostPreferred && [[NSApp mainMenu] performKeyEquivalent:event]) {
+    return YES;
+  }
+
   if ([self sendTerminalControlBytesForEvent:event debug:debugKeys]) {
     return YES;
   }
@@ -190,15 +199,16 @@ static unsigned short COTMacKeyCode(NSEvent *event) {
     fflush(stderr);
   }
 
-  if ([self handleClipboardShortcut:event]) {
+  BOOL shortcuts = [[_session configuration] keyboardCapturePolicy] != COTKeyboardCapturePolicyTerminalExclusive;
+  if (shortcuts && [self handleClipboardShortcut:event]) {
     if (debugKeys) { fprintf(stderr, "[COT keyDown]   -> consumed by clipboard shortcut\n"); fflush(stderr); }
     return;
   }
-  if ([self handleZoomShortcut:event]) {
+  if (shortcuts && [self handleZoomShortcut:event]) {
     if (debugKeys) { fprintf(stderr, "[COT keyDown]   -> consumed by zoom shortcut\n"); fflush(stderr); }
     return;
   }
-  if ([self handleScrollbackShortcut:event]) {
+  if (shortcuts && [self handleScrollbackShortcut:event]) {
     if (debugKeys) { fprintf(stderr, "[COT keyDown]   -> consumed by scrollback shortcut\n"); fflush(stderr); }
     return;
   }

@@ -421,5 +421,23 @@ int main() {
     expect(margins.cursorRow() == 3, "a smaller screen has no scroll margins");
   }
 
+  for (bool grows : {true, false}) {  // a taller screen, with and without lines from the scrollback
+    cot::TerminalGrid grid(20, 4);
+    grid.setScrollbackLimit(50);
+    grid.setGrowsIntoScrollback(grows);
+    for (int i = 0; i < 12; i++) {
+      std::string text = "\r\nline " + std::to_string(i);
+      grid.ingest(text.data(), text.size());
+    }
+    std::size_t held = grid.scrollbackLineCount();
+    grid.resize(20, 7);
+    expect(grid.scrollbackLineCount() == (grows ? held - 3 : held), "lines come back from the scrollback only if told to");
+    expect(grid.cursorRow() == (grows ? 6u : 3u), "the cursor stays on its line");
+    expect(grid.visibleLines()[grid.cursorRow()].rfind("line 11", 0) == 0, "its line is where the cursor is");
+    if (grows) continue;
+    grid.resize(20, 4);
+    expect(grid.scrollbackLineCount() == held && grid.cursorRow() == 3, "and back as it was");
+  }
+
   return 0;
 }

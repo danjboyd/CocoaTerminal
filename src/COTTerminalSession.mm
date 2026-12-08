@@ -1363,7 +1363,7 @@ static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand 
     workingDirectory = [_configuration.workingDirectory UTF8String] ?: "";
   }
 
-  // The reader thread's callbacks hold no reference to the session. -dealloc ends the process (joining that thread)
+  // The reader thread's callbacks hold no reference to the session. -dealloc ends the process (no callback runs after)
   // before it frees anything, and drains the terminal queue before the grid goes.
   void *rawSelf = self;
   COTSessionHandle *handle = _handle;
@@ -1432,6 +1432,8 @@ static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand 
   cot::ConPTYProcess *started = process.release();
   dispatch_sync(_terminalQueue, ^{
     _conpty = started;
+    // The console doesn't bring lines back either: it would put its text on rows they'd moved.
+    if (_grid != NULL) _grid->setGrowsIntoScrollback(false);
   });
   _running = YES;
   _exitDelivered = NO;
@@ -1570,7 +1572,7 @@ static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand 
   _exitDelivered = YES;
   int status = _windowsExitCode;
   if (_conpty != NULL) {
-    _conpty->terminate();  // the threads have finished; this joins them and closes the handles
+    _conpty->terminate();  // it has ended; this closes what's left of it
   }
   _running = NO;
   if ([_delegate respondsToSelector:@selector(terminalSession:didExitWithStatus:)]) {

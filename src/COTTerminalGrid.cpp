@@ -1171,7 +1171,7 @@ int TerminalGrid::onScrollbackPush(int cols, const void* cellsPtr) {
 
 int TerminalGrid::onScrollbackPop(int cols, void* cellsPtr) {
   VTermScreenCell* cells = static_cast<VTermScreenCell*>(cellsPtr);
-  if (scrollback_.empty()) {
+  if (!growsIntoScrollback_ || scrollback_.empty()) {
     return 0;
   }
   std::vector<TerminalCell> line = std::move(scrollback_.back());

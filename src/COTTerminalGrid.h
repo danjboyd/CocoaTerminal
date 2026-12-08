@@ -91,6 +91,8 @@ public:
   TerminalGrid& operator=(const TerminalGrid&) = delete;
 
   void setScrollbackLimit(std::size_t limit);
+  // Whether a taller screen takes lines back from the scrollback (it does by default) or gets blank ones at the bottom.
+  void setGrowsIntoScrollback(bool grows) { growsIntoScrollback_ = grows; }
   void setOutputCallback(OutputCallback callback);
   void setTitleCallback(TitleCallback callback);
   void setBellCallback(BellCallback callback);
@@ -292,6 +294,7 @@ private:
   std::vector<std::vector<TerminalCell>> screen_;
   std::vector<std::string> visibleLines_;
   std::deque<std::vector<TerminalCell>> scrollback_;
+  bool growsIntoScrollback_ = true;
   std::size_t scrollbackLimit_ = 10000;
 
   std::size_t viewportOffset_ = 0;

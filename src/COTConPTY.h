@@ -47,7 +47,7 @@ public:
   bool write(const char *bytes, std::size_t length);
   void resize(unsigned columns, unsigned rows);
 
-  // Ends the shell and its console and waits for the threads. No callback runs once it returns. Safe to repeat.
+  // Ends the shell, and its console in the background. No callback runs once it returns. Safe to repeat.
   void terminate();
 
   // The command line CreateProcess gets for argv: each argument quoted the way CommandLineToArgvW reads it back.
@@ -62,8 +62,8 @@ public:
   struct State;
 
 private:
-  explicit ConPTYProcess(std::unique_ptr<State> state);
-  std::unique_ptr<State> _state;
+  explicit ConPTYProcess(std::shared_ptr<State> state);
+  std::shared_ptr<State> _state;
 };
 
 }  // namespace cot

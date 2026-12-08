@@ -168,6 +168,13 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_compile_features(CocoaTerminalCoreTests PRIVATE cxx_std_17)
   add_test(NAME CocoaTerminalCoreTests COMMAND CocoaTerminalCoreTests)
 
+  if(WIN32)
+    add_executable(CocoaTerminalConPTYTests tests/COTConPTYTests.cpp src/COTConPTY.cpp)
+    target_include_directories(CocoaTerminalConPTYTests PRIVATE src)
+    target_compile_features(CocoaTerminalConPTYTests PRIVATE cxx_std_17)
+    add_test(NAME CocoaTerminalConPTYTests COMMAND CocoaTerminalConPTYTests)
+  endif()
+
   add_executable(CocoaTerminalGLRendererTests tests/COTGLRendererTests.cpp)
   set_target_properties(CocoaTerminalGLRendererTests PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_link_libraries(CocoaTerminalGLRendererTests PRIVATE CocoaTerminal::CocoaTerminal)

@@ -19,6 +19,7 @@
 #include <cstring>
 #include <atomic>
 #include <mutex>
+#include <system_error>
 #include <thread>
 
 namespace cot {
@@ -106,7 +107,7 @@ struct PseudoConsoleAPI {
 };
 
 const PseudoConsoleAPI &PseudoConsole() {
-  static PseudoConsoleAPI api;
+  static PseudoConsoleAPI &api = *new PseudoConsoleAPI;  // never freed: a console may still be closing at exit
   static std::once_flag once;
   std::call_once(once, [] {
     std::wstring path;
@@ -187,11 +188,26 @@ struct ConPTYProcess::State {
   HANDLE process = NULL;
   std::mutex consoleMutex;  // console
   std::mutex inputMutex;    // input
+  // Held around each callback, and to set terminating: none runs after that. Recursive, as a callback may terminate().
+  std::recursive_mutex callbackMutex;
   std::atomic<bool> terminating{false};
-  bool terminated = false;
-  std::thread reader;
-  std::thread watcher;
   Callbacks callbacks;
+
+  // The threads each hold a reference, so this is after the last of them.
+  ~State() {
+    closeConsole();
+    closeInput();
+    if (output != INVALID_HANDLE_VALUE) CloseHandle(output);
+    if (process != NULL) CloseHandle(process);
+  }
+
+  void closeInput() {
+    std::lock_guard<std::mutex> lock(inputMutex);
+    if (input != INVALID_HANDLE_VALUE) {
+      CloseHandle(input);
+      input = INVALID_HANDLE_VALUE;
+    }
+  }
 
   // Closing the console ends its pipe, so the reader sees end of file after the last of the output.
   void closeConsole() {
@@ -209,6 +225,7 @@ struct ConPTYProcess::State {
       if (!ReadFile(output, buffer.data(), (DWORD)buffer.size(), &count, NULL) || count == 0) {
         break;
       }
+      std::lock_guard<std::recursive_mutex> lock(callbackMutex);
       if (!terminating.load() && callbacks.output) {
         callbacks.output(buffer.data(), (std::size_t)count);
       }
@@ -219,6 +236,7 @@ struct ConPTYProcess::State {
     WaitForSingleObject(process, INFINITE);
     DWORD exitCode = 0;
     GetExitCodeProcess(process, &exitCode);
+    std::lock_guard<std::recursive_mutex> lock(callbackMutex);
     if (!terminating.load() && callbacks.exited) {
       callbacks.exited((std::uint32_t)exitCode);
     }
@@ -279,7 +297,7 @@ std::unique_ptr<ConPTYProcess> ConPTYProcess::spawn(const std::vector<std::strin
     return fail("no shell command");
   }
 
-  std::unique_ptr<State> state(new State());
+  std::shared_ptr<State> state = std::make_shared<State>();
   state->callbacks = std::move(callbacks);
 
   HANDLE consoleInput = INVALID_HANDLE_VALUE;   // the console reads the keyboard here
@@ -290,7 +308,6 @@ std::unique_ptr<ConPTYProcess> ConPTYProcess::spawn(const std::vector<std::strin
   if (!CreatePipe(&state->output, &consoleOutput, NULL, 0)) {
     DWORD code = GetLastError();
     CloseHandle(consoleInput);
-    CloseHandle(state->input);
     return fail(LastErrorMessage("CreatePipe", code));
   }
 
@@ -302,8 +319,7 @@ std::unique_ptr<ConPTYProcess> ConPTYProcess::spawn(const std::vector<std::strin
   CloseHandle(consoleInput);
   CloseHandle(consoleOutput);
   if (FAILED(result)) {
-    CloseHandle(state->input);
-    CloseHandle(state->output);
+    state->console = NULL;
     return fail(LastErrorMessage("CreatePseudoConsole", (DWORD)result));
   }
 
@@ -323,9 +339,6 @@ std::unique_ptr<ConPTYProcess> ConPTYProcess::spawn(const std::vector<std::strin
       !UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, state->console,
                                  sizeof(state->console), NULL, NULL)) {
     DWORD code = GetLastError();
-    PseudoConsole().close(state->console);
-    CloseHandle(state->input);
-    CloseHandle(state->output);
     return fail(LastErrorMessage("UpdateProcThreadAttribute", code));
   }
 
@@ -341,21 +354,17 @@ std::unique_ptr<ConPTYProcess> ConPTYProcess::spawn(const std::vector<std::strin
   DWORD createError = GetLastError();
   DeleteProcThreadAttributeList(startup.lpAttributeList);
   if (!created) {
-    PseudoConsole().close(state->console);
-    CloseHandle(state->input);
-    CloseHandle(state->output);
     return fail(LastErrorMessage(("Starting " + argv[0]).c_str(), createError));
   }
   CloseHandle(info.hThread);
   state->process = info.hProcess;
 
-  State *raw = state.get();
-  state->reader = std::thread([raw]() { raw->readLoop(); });
-  state->watcher = std::thread([raw]() { raw->watch(); });
+  std::thread([state]() { state->readLoop(); }).detach();
+  std::thread([state]() { state->watch(); }).detach();
   return std::unique_ptr<ConPTYProcess>(new ConPTYProcess(std::move(state)));
 }
 
-ConPTYProcess::ConPTYProcess(std::unique_ptr<State> state) : _state(std::move(state)) {}
+ConPTYProcess::ConPTYProcess(std::shared_ptr<State> state) : _state(std::move(state)) {}
 
 ConPTYProcess::~ConPTYProcess() {
   terminate();
@@ -363,7 +372,7 @@ ConPTYProcess::~ConPTYProcess() {
 
 bool ConPTYProcess::write(const char *bytes, std::size_t length) {
   std::lock_guard<std::mutex> lock(_state->inputMutex);
-  if (_state->input == INVALID_HANDLE_VALUE) {
+  if (_state->terminating.load() || _state->input == INVALID_HANDLE_VALUE) {
     return false;
   }
   std::size_t total = 0;
@@ -379,8 +388,8 @@ bool ConPTYProcess::write(const char *bytes, std::size_t length) {
 }
 
 void ConPTYProcess::resize(unsigned columns, unsigned rows) {
-  std::lock_guard<std::mutex> lock(_state->consoleMutex);
-  if (_state->console == NULL) {
+  std::unique_lock<std::mutex> lock(_state->consoleMutex, std::try_to_lock);
+  if (!lock.owns_lock() || _state->console == NULL) {  // closing, which can take seconds, or closed
     return;
   }
   COORD size;
@@ -390,40 +399,25 @@ void ConPTYProcess::resize(unsigned columns, unsigned rows) {
 }
 
 void ConPTYProcess::terminate() {
-  State *state = _state.get();
-  if (state == nullptr || state->terminated) {
-    return;
+  std::shared_ptr<State> state = _state;
+  {
+    std::lock_guard<std::recursive_mutex> lock(state->callbackMutex);
+    if (state->terminating.exchange(true)) {
+      return;
+    }
   }
-  state->terminated = true;
-  state->terminating.store(true);
   // The process first: closing a console whose shell still runs can wait on it.
   TerminateProcess(state->process, 1);
-  state->closeConsole();  // the reader then reaches end of file; a blocked write fails
-  {
-    std::lock_guard<std::mutex> lock(state->inputMutex);
-    if (state->input != INVALID_HANDLE_VALUE) {
-      CloseHandle(state->input);
-      state->input = INVALID_HANDLE_VALUE;
-    }
-  }
-  std::thread::id self = std::this_thread::get_id();
-  for (std::thread *thread : {&state->reader, &state->watcher}) {
-    if (!thread->joinable()) {
-      continue;
-    }
-    if (thread->get_id() == self) {
-      thread->detach();
-    } else {
-      thread->join();
-    }
-  }
-  if (state->output != INVALID_HANDLE_VALUE) {
-    CloseHandle(state->output);
-    state->output = INVALID_HANDLE_VALUE;
-  }
-  if (state->process != NULL) {
-    CloseHandle(state->process);
-    state->process = NULL;
+  // Closing it also waits for whatever the shell started in it (5 s, for a program that ignores being closed), so not
+  // on this thread. The reader then reaches end of file, and a blocked write fails.
+  auto finish = [state]() {
+    state->closeConsole();
+    state->closeInput();
+  };
+  try {
+    std::thread(finish).detach();
+  } catch (const std::system_error &) {
+    finish();
   }
 }
 

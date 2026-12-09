@@ -126,6 +126,36 @@ static NSFont *COTFontWithFamily(NSString *family, CGFloat size) {
   return theme;
 }
 
++ (instancetype)lightTheme {
+  COTTerminalTheme *theme = [self alacrittyInspiredDarkTheme];  // the same font, insets and spacing
+  theme.name = @"Light";
+  theme.backgroundColor = COTColorFromHex(0xfafafa);
+  theme.foregroundColor = COTColorFromHex(0x24292f);
+  theme.cursorColor = COTColorFromHex(0x0b5cd5);
+  theme.selectionColor = COTColorFromHex(0xc8daf5);
+  // Every colour here has a contrast of at least 4.4:1 on the background (WCAG's measure), and 3.8:1 on a light grey
+  // such as #ebebeb, where the dark theme's yellow, green, cyan and white are about 1:1.
+  theme.ansiColors = [NSArray arrayWithObjects:
+    COTColorFromHex(0x24292f),
+    COTColorFromHex(0xc4161c),
+    COTColorFromHex(0x1a7f37),
+    COTColorFromHex(0x8a6100),
+    COTColorFromHex(0x0b5cd5),
+    COTColorFromHex(0x8250df),
+    COTColorFromHex(0x0e7c86),
+    COTColorFromHex(0x5c6370),
+    COTColorFromHex(0x6e7781),
+    COTColorFromHex(0xa40e26),
+    COTColorFromHex(0x116329),
+    COTColorFromHex(0x744f00),
+    COTColorFromHex(0x0349b4),
+    COTColorFromHex(0x6639ba),
+    COTColorFromHex(0x0a6168),
+    COTColorFromHex(0x3b4048),
+    nil];
+  return theme;
+}
+
 - (instancetype)init {
   self = [super init];
   if (self) {

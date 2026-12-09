@@ -29,6 +29,10 @@ typedef NS_ENUM(NSInteger, COTTerminalCursorStyle) {
 
 + (instancetype)defaultTheme;
 + (instancetype)alacrittyInspiredDarkTheme;
+/// For light backgrounds: dark text on near-white, and an ANSI palette dark enough to read there. White (7) and bright
+/// white (15) are dark greys, since programs print them expecting a dark background. Use this, not the dark theme with a
+/// light background colour: the dark theme's yellow, green, cyan and white are nearly invisible on white.
++ (instancetype)lightTheme;
 /// xterm's standard colour for palette indices 16-255 (the 6x6x6 cube, then 24 greys); nil outside that range.
 /// Drawing uses it for any index the theme's ansiColors doesn't cover, so a 16-colour palette keeps the 256-colour range.
 + (nullable NSColor *)xtermColorAtIndex:(NSUInteger)index;

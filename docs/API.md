@@ -18,7 +18,8 @@ installed build has `libCocoaTerminal` and the headers). It also needs libvterm.
 | `COTTerminalSession` | The terminal itself: the child process (a PTY, or ConPTY on Windows), the parser, the screen and the scrollback. Usable without a view. |
 | `COTTerminalView` | An `NSView` that shows a session and handles keys, mouse, selection, search, links, zoom and the find bar. It makes its own session and is its delegate. |
 
-`COTTerminalTheme` holds fonts, colours (including the 16-colour palette), cursor style, insets, line spacing and opacity.
+`COTTerminalTheme` holds fonts, colours (including the 16-colour palette), cursor style, insets, line spacing and opacity. `+defaultTheme` is dark. For a light background use `+lightTheme`, whose palette stays readable there; setting only a
+light background colour keeps the dark palette, whose yellow, green, cyan and white are nearly invisible on light.
 
 ## Minimal use
 

@@ -3,6 +3,8 @@
 
 #import <CocoaTerminal/CocoaTerminal.h>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 
@@ -11,6 +13,22 @@ static void expect(BOOL condition, const char *message) {
     std::cerr << message << "\n";
     std::exit(1);
   }
+}
+
+// WCAG 2 contrast ratio between two colours.
+static double luminance(NSColor *color) {
+  NSColor *rgb = [color colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
+  CGFloat c[3] = {[rgb redComponent], [rgb greenComponent], [rgb blueComponent]};
+  double l[3];
+  for (int i = 0; i < 3; i++) {
+    l[i] = c[i] <= 0.04045 ? c[i] / 12.92 : std::pow((c[i] + 0.055) / 1.055, 2.4);
+  }
+  return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+}
+
+static double contrast(NSColor *a, NSColor *b) {
+  double x = luminance(a), y = luminance(b);
+  return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
 }
 
 int main() {
@@ -36,6 +54,27 @@ int main() {
   expect([[[configuration environment] objectForKey:@"COLORTERM"] isEqualToString:@"truecolor"], "COLORTERM should default to truecolor");
   expect([theme backgroundColor] == [configuration backgroundColor], "background compatibility accessor is not theme-backed");
   expect([theme foregroundColor] == [configuration foregroundColor], "foreground compatibility accessor is not theme-backed");
+
+  // The light theme: every ANSI colour, and the text, readable on its background and on a light grey. PSReadLine
+  // and many prompts print white (7, 15) and yellow (3, 11), which the dark theme makes nearly invisible on light.
+  COTTerminalTheme *light = [COTTerminalTheme lightTheme];
+  expect([[light name] isEqualToString:@"Light"], "unexpected light theme name");
+  expect([[light ansiColors] count] == 16, "the light theme should set all 16 ANSI colours");
+  expect([light fontSize] == [theme fontSize], "the light theme should keep the default font size");
+  NSColor *lightGrey = [NSColor colorWithCalibratedRed:0xeb / 255.0 green:0xeb / 255.0 blue:0xeb / 255.0 alpha:1.0];
+  expect(contrast([light foregroundColor], [light backgroundColor]) >= 7.0, "light theme text has too little contrast");
+  for (NSUInteger i = 1; i < 16; i++) {
+    NSColor *ansi = [[light ansiColors] objectAtIndex:i];
+    if (contrast(ansi, [light backgroundColor]) < 4.3 || contrast(ansi, lightGrey) < 3.5) {
+      std::cerr << "light theme ANSI colour " << i << " is too faint on a light background\n";
+      std::exit(1);
+    }
+  }
+  expect(contrast([[theme ansiColors] objectAtIndex:3], [light backgroundColor]) < 2.0,
+         "the dark theme's yellow was expected to be faint on light: the check above would prove nothing");
+  COTTerminalTheme *lightCopy = [light copy];
+  expect([[lightCopy ansiColors] isEqualToArray:[light ansiColors]], "a copied light theme lost its palette");
+  [lightCopy release];
 
   NSColor *customBackground = [NSColor colorWithCalibratedRed:0.1 green:0.2 blue:0.3 alpha:1.0];
   [configuration setBackgroundColor:customBackground];

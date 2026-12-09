@@ -121,6 +121,7 @@ static inline BOOL COTSpanHasCell(COTCellSpan span, NSInteger row, NSInteger col
 - (void)cellCoordinatesForEvent:(NSEvent *)event row:(NSInteger *)outRow column:(NSInteger *)outColumn;
 - (void)sendMouseReportForEvent:(NSEvent *)event button:(int)button pressed:(BOOL)pressed;
 - (BOOL)sendTerminalControlBytesForEvent:(NSEvent *)event debug:(BOOL)debugKeys;
+- (BOOL)handleControlClipboardKey:(NSEvent *)event;
 - (BOOL)handleClipboardShortcut:(NSEvent *)event;
 - (BOOL)handleScrollbackShortcut:(NSEvent *)event;
 - (BOOL)handleZoomShortcut:(NSEvent *)event;

@@ -60,6 +60,11 @@ typedef NS_ENUM(NSInteger, COTTerminalSizingPolicy) {
 @property (nonatomic, retain) NSColor *backgroundColor;
 @property (nonatomic) NSUInteger scrollbackLineLimit;
 @property (nonatomic) COTKeyboardCapturePolicy keyboardCapturePolicy;
+/// Windows Terminal's clipboard keys, off by default. Ctrl+V pastes (bracketed if the program asked) instead of sending
+/// 0x16, and Ctrl+C copies when there's a selection (then clears it) and sends ^C when there isn't. Only with no Shift or
+/// Alt, and never under COTKeyboardCapturePolicyTerminalExclusive. Ctrl+Shift+C and Ctrl+Shift+V work either way.
+@property (nonatomic) BOOL controlVPastes;
+@property (nonatomic) BOOL controlCCopiesSelection;
 @property (nonatomic) COTTerminalExitBehavior exitBehavior;
 @property (nonatomic) COTTerminalRenderer renderer;
 

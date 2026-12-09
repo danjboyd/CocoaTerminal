@@ -113,6 +113,8 @@ pending), closed or failed. Neither retries.
 
 `keyboardCapturePolicy` says who gets a key first while the view has the focus: the terminal (the default), the host's
 main menu (`HostPreferred`), or the program alone, with the view's own shortcuts off (`TerminalExclusive`).
+`controlVPastes` and `controlCCopiesSelection` (both off by default) give Windows Terminal's clipboard keys: Ctrl+V
+pastes, and Ctrl+C copies a selection and is ^C without one. Ctrl+Shift+V and Ctrl+Shift+C work either way.
 
 ## Rendering
 

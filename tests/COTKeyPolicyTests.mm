@@ -18,12 +18,13 @@ static void expect(BOOL condition, const char *message) {
 
 @interface PolicyView : COTTerminalView {
 @public
-  int zooms, copies, menu;
+  int zooms, copies, pastes, menu;
 }
 @end
 @implementation PolicyView
 - (void)zoomIn { zooms++; }
 - (void)copySelection { copies++; }
+- (void)pasteFromClipboard { pastes++; }
 - (void)menuItem:(id)sender {
   (void)sender;
   menu++;
@@ -35,8 +36,10 @@ static NSEvent *Key(NSString *key, NSUInteger flags) {
                         characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:0];
 }
 
-static PolicyView *View(COTKeyboardCapturePolicy policy, BOOL focused) {
+static PolicyView *View(COTKeyboardCapturePolicy policy, BOOL focused, BOOL windowsClipboardKeys = NO) {
   COTTerminalConfiguration *configuration = [COTTerminalConfiguration defaultConfiguration];
+  [configuration setControlVPastes:windowsClipboardKeys];
+  [configuration setControlCCopiesSelection:windowsClipboardKeys];
   [configuration setInputPolicy:COTTerminalInputPolicyObserve];  // no program: what the view does is enough
   [configuration setKeyboardCapturePolicy:policy];
   NSRect frame = NSMakeRect(0, 0, 400, 200);
@@ -82,6 +85,39 @@ int main() {
   expect([view performKeyEquivalent:Key(@"k", cmd)] && view->menu == 0, "exclusive: the program gets Ctrl+K");
   expect([view performKeyEquivalent:Key(@"C", cmd | shift)] && view->copies == 0, "exclusive: no copy shortcut");
   expect([view performKeyEquivalent:Key(@"=", cmd)] && view->zooms == 0, "exclusive: no zoom shortcut");
+
+  // controlVPastes and controlCCopiesSelection: off by default, and then Ctrl+V and Ctrl+C go to the program.
+  const NSUInteger ctrl = NSControlKeyMask;
+  view = View(COTKeyboardCapturePolicyTerminalDefault, YES);
+  expect([view performKeyEquivalent:Key(@"v", ctrl)] && view->pastes == 0, "off: Ctrl+V goes to the program");
+  expect([view performKeyEquivalent:Key(@"V", cmd | shift)] && view->pastes == 1, "off: Ctrl+Shift+V still pastes");
+  [view selectAll];
+  expect([view performKeyEquivalent:Key(@"c", ctrl)] && view->copies == 0, "off: Ctrl+C is ^C even with a selection");
+
+  view = View(COTKeyboardCapturePolicyTerminalDefault, YES, YES);
+  expect([view performKeyEquivalent:Key(@"v", ctrl)] && view->pastes == 1, "on: Ctrl+V pastes (key equivalent)");
+  [view keyDown:Key(@"v", cmd)];
+  expect(view->pastes == 2, "on: Ctrl+V pastes (keyDown, with Ctrl reported as Command)");
+  expect([view performKeyEquivalent:Key(@"V", cmd | shift)] && view->pastes == 3, "on: Ctrl+Shift+V still pastes");
+  [view performKeyEquivalent:Key(@"v", ctrl | NSAlternateKeyMask)];
+  expect(view->pastes == 3, "on: Ctrl+Alt+V isn't a paste");
+  expect([view performKeyEquivalent:Key(@"c", ctrl)] && view->copies == 0, "on: Ctrl+C with no selection is ^C");
+  [view selectAll];
+  expect([view performKeyEquivalent:Key(@"c", ctrl)] && view->copies == 1, "on: Ctrl+C with a selection copies");
+  expect([view performKeyEquivalent:Key(@"c", ctrl)] && view->copies == 1, "on: the copy cleared the selection, so ^C next");
+
+  view = View(COTKeyboardCapturePolicyTerminalExclusive, YES, YES);
+  [view selectAll];
+  expect([view performKeyEquivalent:Key(@"v", ctrl)] && view->pastes == 0, "exclusive: Ctrl+V goes to the program");
+  expect([view performKeyEquivalent:Key(@"c", ctrl)] && view->copies == 0, "exclusive: Ctrl+C goes to the program");
+
+  COTTerminalConfiguration *on = [COTTerminalConfiguration defaultConfiguration];
+  expect(![on controlVPastes] && ![on controlCCopiesSelection], "the Windows clipboard keys should be off by default");
+  [on setControlVPastes:YES];
+  [on setControlCCopiesSelection:YES];
+  COTTerminalConfiguration *onCopy = [on copy];
+  expect([onCopy controlVPastes] && [onCopy controlCCopiesSelection], "a copied configuration lost the clipboard keys");
+  [onCopy release];
 
   std::cout << "COTKeyPolicyTests passed\n";
   [pool release];

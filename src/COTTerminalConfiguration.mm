@@ -62,6 +62,8 @@
   copy.theme = [[self.theme copy] autorelease];
   copy.scrollbackLineLimit = self.scrollbackLineLimit;
   copy.keyboardCapturePolicy = self.keyboardCapturePolicy;
+  copy.controlVPastes = self.controlVPastes;
+  copy.controlCCopiesSelection = self.controlCCopiesSelection;
   copy.exitBehavior = self.exitBehavior;
   copy.renderer = self.renderer;
   copy.inputPolicy = self.inputPolicy;
@@ -128,6 +130,8 @@
 @synthesize theme = _theme;
 @synthesize scrollbackLineLimit = _scrollbackLineLimit;
 @synthesize keyboardCapturePolicy = _keyboardCapturePolicy;
+@synthesize controlVPastes = _controlVPastes;
+@synthesize controlCCopiesSelection = _controlCCopiesSelection;
 @synthesize exitBehavior = _exitBehavior;
 @synthesize renderer = _renderer;
 @synthesize inputPolicy = _inputPolicy;

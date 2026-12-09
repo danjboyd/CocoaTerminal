@@ -141,6 +141,9 @@ static unsigned short COTMacKeyCode(NSEvent *event) {
     return YES;
   }
 
+  if ([self handleControlClipboardKey:event]) {
+    return YES;
+  }
   if ([self sendTerminalControlBytesForEvent:event debug:debugKeys]) {
     return YES;
   }
@@ -200,6 +203,10 @@ static unsigned short COTMacKeyCode(NSEvent *event) {
   }
 
   BOOL shortcuts = [[_session configuration] keyboardCapturePolicy] != COTKeyboardCapturePolicyTerminalExclusive;
+  if (shortcuts && [self handleControlClipboardKey:event]) {
+    if (debugKeys) { fprintf(stderr, "[COT keyDown]   -> consumed by Ctrl+C/V clipboard key\n"); fflush(stderr); }
+    return;
+  }
   if (shortcuts && [self handleClipboardShortcut:event]) {
     if (debugKeys) { fprintf(stderr, "[COT keyDown]   -> consumed by clipboard shortcut\n"); fflush(stderr); }
     return;
@@ -491,6 +498,32 @@ static unsigned short COTMacKeyCode(NSEvent *event) {
     fflush(stderr);
   }
   return YES;
+}
+
+// The opt-in Windows Terminal keys (controlVPastes, controlCCopiesSelection): plain Ctrl+V and Ctrl+C, no Shift or Alt.
+// GNUstep often reports the physical Ctrl key as Command, so either counts, as for control bytes. The callers skip it
+// under TerminalExclusive.
+- (BOOL)handleControlClipboardKey:(NSEvent *)event {
+  COTTerminalConfiguration *configuration = [_session configuration];
+  if (![configuration controlVPastes] && ![configuration controlCCopiesSelection]) {
+    return NO;
+  }
+  NSUInteger flags = [event modifierFlags];
+  if (!(flags & (NSEventModifierFlagControl | NSEventModifierFlagCommand)) ||
+      (flags & (NSEventModifierFlagShift | NSEventModifierFlagOption))) {
+    return NO;
+  }
+  NSString *base = [[event charactersIgnoringModifiers] lowercaseString];
+  if ([configuration controlVPastes] && [base isEqualToString:@"v"]) {
+    [self pasteFromClipboard];
+    return YES;
+  }
+  if ([configuration controlCCopiesSelection] && [base isEqualToString:@"c"] && _hasSelection) {
+    [self copySelection];
+    [self clearSelection];
+    return YES;
+  }
+  return NO;  // Ctrl+C with nothing selected: ^C, as always
 }
 
 - (BOOL)handleClipboardShortcut:(NSEvent *)event {

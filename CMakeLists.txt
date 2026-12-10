@@ -126,8 +126,31 @@ else()
   endif()
   target_link_libraries(CocoaTerminal PUBLIC dispatch)
   # The library and anything linking it call the Objective-C runtime directly; gnustep-gui.pc doesn't always list it,
-  # and linkers that don't follow indirect dependencies stop at "libobjc.so.4.6: DSO missing from command line".
-  target_link_libraries(CocoaTerminal PUBLIC objc)
+  # and linkers that don't follow indirect dependencies stop at "libobjc.so.4.6: DSO missing from command line". It's
+  # linked by full path, found first where gnustep-config says the runtime is: a bare -lobjc can find GCC's libobjc
+  # (Debian's libobjc-*-dev) instead of the libobjc2 GNUstep was built with.
+  set(COT_OBJC_HINTS ${GNUSTEP_GUI_LIBRARY_DIRS})
+  find_program(COT_GNUSTEP_CONFIG gnustep-config)
+  if(COT_GNUSTEP_CONFIG)
+    execute_process(COMMAND ${COT_GNUSTEP_CONFIG} --objc-libs OUTPUT_VARIABLE COT_OBJC_LIBS_FLAGS ERROR_QUIET
+                    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    separate_arguments(COT_OBJC_LIBS_FLAGS UNIX_COMMAND "${COT_OBJC_LIBS_FLAGS}")
+    foreach(flag IN LISTS COT_OBJC_LIBS_FLAGS)
+      if(flag MATCHES "^-L(.+)$")
+        list(APPEND COT_OBJC_HINTS "${CMAKE_MATCH_1}")
+      endif()
+    endforeach()
+  endif()
+  find_library(COT_OBJC_LIBRARY NAMES objc HINTS ${COT_OBJC_HINTS} NO_DEFAULT_PATH)
+  if(NOT COT_OBJC_LIBRARY)
+    find_library(COT_OBJC_LIBRARY NAMES objc)
+  endif()
+  if(COT_OBJC_LIBRARY)
+    target_link_libraries(CocoaTerminal PUBLIC ${COT_OBJC_LIBRARY})
+  else()
+    target_link_libraries(CocoaTerminal PUBLIC objc)
+  endif()
+  message(STATUS "CocoaTerminal: Objective-C runtime ${COT_OBJC_LIBRARY}")
 endif()
 
 install(TARGETS CocoaTerminal

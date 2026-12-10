@@ -125,6 +125,9 @@ else()
     target_link_libraries(CocoaTerminal PUBLIC imm32)  # placing the IME's composition window
   endif()
   target_link_libraries(CocoaTerminal PUBLIC dispatch)
+  # The library and anything linking it call the Objective-C runtime directly; gnustep-gui.pc doesn't always list it,
+  # and linkers that don't follow indirect dependencies stop at "libobjc.so.4.6: DSO missing from command line".
+  target_link_libraries(CocoaTerminal PUBLIC objc)
 endif()
 
 install(TARGETS CocoaTerminal

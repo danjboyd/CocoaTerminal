@@ -18,11 +18,16 @@ static void expect(BOOL condition, const char *message) {
 
 @interface PolicyView : COTTerminalView {
 @public
-  int zooms, copies, pastes, menu;
+  int zooms, outs, copies, pastes, menu, bigger;
 }
 @end
 @implementation PolicyView
 - (void)zoomIn { zooms++; }
+- (void)zoomOut { outs++; }
+- (void)bigger:(id)sender {
+  (void)sender;
+  bigger++;
+}
 - (void)copySelection { copies++; }
 - (void)pasteFromClipboard { pastes++; }
 - (void)menuItem:(id)sender {
@@ -36,7 +41,15 @@ static NSEvent *Key(NSString *key, NSUInteger flags) {
                         characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:0];
 }
 
-static PolicyView *View(COTKeyboardCapturePolicy policy, BOOL focused, BOOL windowsClipboardKeys = NO) {
+// A key whose character differs from its unmodified one, as Windows reports Ctrl with a key: a German keyboard's + is
+// where a US ] is, so Ctrl++ comes as 0x1d with "+" unmodified.
+static NSEvent *Key(NSString *characters, NSString *base, NSUInteger flags) {
+  return [NSEvent keyEventWithType:NSKeyDown location:NSZeroPoint modifierFlags:flags timestamp:0 windowNumber:0 context:nil
+                        characters:characters charactersIgnoringModifiers:base isARepeat:NO keyCode:0];
+}
+
+static PolicyView *View(COTKeyboardCapturePolicy policy, BOOL focused, BOOL windowsClipboardKeys = NO,
+                        BOOL biggerMenuItem = NO) {
   COTTerminalConfiguration *configuration = [COTTerminalConfiguration defaultConfiguration];
   [configuration setControlVPastes:windowsClipboardKeys];
   [configuration setControlCCopiesSelection:windowsClipboardKeys];
@@ -51,6 +64,9 @@ static PolicyView *View(COTKeyboardCapturePolicy policy, BOOL focused, BOOL wind
   NSMenu *menu = [[[NSMenu alloc] initWithTitle:@"Test"] autorelease];
   [menu setAutoenablesItems:NO];
   [[menu addItemWithTitle:@"K" action:@selector(menuItem:) keyEquivalent:@"k"] setTarget:view];
+  if (biggerMenuItem) {
+    [[menu addItemWithTitle:@"Bigger" action:@selector(bigger:) keyEquivalent:@"+"] setTarget:view];
+  }
   [NSApp setMainMenu:menu];
   return view;
 }
@@ -85,6 +101,29 @@ int main() {
   expect([view performKeyEquivalent:Key(@"k", cmd)] && view->menu == 0, "exclusive: the program gets Ctrl+K");
   expect([view performKeyEquivalent:Key(@"C", cmd | shift)] && view->copies == 0, "exclusive: no copy shortcut");
   expect([view performKeyEquivalent:Key(@"=", cmd)] && view->zooms == 0, "exclusive: no zoom shortcut");
+
+  // The zoom keys: the host's menu first, on any layout; the view zooms when the menu doesn't take them.
+  NSString *ctrlBracket = [NSString stringWithFormat:@"%C", (unichar)0x1d];
+  NSString *ctrlUnderscore = [NSString stringWithFormat:@"%C", (unichar)0x1f];
+  view = View(COTKeyboardCapturePolicyTerminalDefault, YES, NO, YES);
+  expect([view performKeyEquivalent:Key(ctrlBracket, @"+", cmd)] && view->bigger == 1 && view->zooms == 0,
+         "default: German Ctrl++ goes to the host's Bigger item");
+  expect([view performKeyEquivalent:Key(@"+", cmd)] && view->bigger == 2 && view->zooms == 0,
+         "default: Ctrl++ goes to the host's Bigger item");
+  expect([view performKeyEquivalent:Key(@"-", cmd)] && view->outs == 1, "default: Ctrl+- zooms out (no menu item)");
+  view = View(COTKeyboardCapturePolicyHostPreferred, YES, NO, YES);
+  expect([view performKeyEquivalent:Key(ctrlBracket, @"+", cmd)] && view->bigger == 1 && view->zooms == 0,
+         "host preferred: German Ctrl++ goes to the host's Bigger item");
+  view = View(COTKeyboardCapturePolicyTerminalDefault, YES);
+  expect([view performKeyEquivalent:Key(ctrlBracket, @"+", cmd)] && view->zooms == 1,
+         "no menu item: German Ctrl++ zooms the view instead of sending Ctrl+]");
+  [view performKeyEquivalent:Key(ctrlUnderscore, @"-", cmd | shift)];
+  [view keyDown:Key(ctrlUnderscore, @"-", cmd | shift)];
+  expect(view->outs == 0,
+         "Ctrl+Shift+- is still Ctrl+_ for the program");
+  view = View(COTKeyboardCapturePolicyTerminalExclusive, YES, NO, YES);
+  expect([view performKeyEquivalent:Key(ctrlBracket, @"+", cmd)] && view->bigger == 0 && view->zooms == 0,
+         "exclusive: German Ctrl++ goes to the program");
 
   // controlVPastes and controlCCopiesSelection: off by default, and then Ctrl+V and Ctrl+C go to the program.
   const NSUInteger ctrl = NSControlKeyMask;

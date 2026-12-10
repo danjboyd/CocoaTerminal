@@ -108,6 +108,35 @@ static unsigned short COTMacKeyCode(NSEvent *event) {
 #endif
 }
 
+// The zoom key Ctrl (or Cmd) with +, =, - or 0 is: 1 bigger, -1 smaller, 2 back to the theme's size, 0 not a zoom key.
+// It's read from the key's unmodified character, since the character a layout makes with Ctrl can be a control byte:
+// a German keyboard's + is where a US ] is, so Ctrl++ arrives as 0x1d. Ctrl+Shift+- stays Ctrl+_ (0x1f, readline's
+// undo), and AltGr text is typed, not a zoom (AltGr+0 is } on a German layout).
+static int COTZoomKeyDirection(NSEvent *event) {
+  NSUInteger flags = [event modifierFlags];
+  if ((flags & (NSEventModifierFlagControl | NSEventModifierFlagCommand)) == 0 || COTIsAltGrText(event)) {
+    return 0;
+  }
+  NSString *characters = [event characters];
+  NSString *charactersIgnoringModifiers = [event charactersIgnoringModifiers];
+  unichar character = [characters length] > 0 ? [characters characterAtIndex:0] : 0;
+  unichar baseCharacter = [charactersIgnoringModifiers length] > 0 ? [charactersIgnoringModifiers characterAtIndex:0] : 0;
+  unsigned short keyCode = COTMacKeyCode(event);
+  BOOL shift = (flags & NSEventModifierFlagShift) != 0;
+
+  if (character == '+' || baseCharacter == '+' || character == '=' || baseCharacter == '=' ||
+      keyCode == 24 || keyCode == 69) {
+    return 1;
+  }
+  if ((character == '-' || baseCharacter == '-' || keyCode == 27 || keyCode == 78) && !(shift && keyCode != 78)) {
+    return -1;
+  }
+  if (character == '0' || baseCharacter == '0' || keyCode == 29 || keyCode == 82) {
+    return 2;
+  }
+  return 0;
+}
+
 @implementation COTTerminalView (Input)
 
 - (BOOL)performKeyEquivalent:(NSEvent *)event {
@@ -139,6 +168,17 @@ static unsigned short COTMacKeyCode(NSEvent *event) {
   }
   if (policy == COTKeyboardCapturePolicyHostPreferred && [[NSApp mainMenu] performKeyEquivalent:event]) {
     return YES;
+  }
+
+  // The zoom keys are the host's first: an app with its own Bigger/Smaller menu items keeps them, on any layout. The
+  // view zooms only when the menu doesn't take the key, and never sends it to the program as a control byte.
+  if (COTZoomKeyDirection(event) != 0) {
+    if (policy != COTKeyboardCapturePolicyHostPreferred && [[NSApp mainMenu] performKeyEquivalent:event]) {
+      return YES;
+    }
+    if ([self handleZoomShortcut:event]) {
+      return YES;
+    }
   }
 
   if ([self handleControlClipboardKey:event]) {
@@ -606,34 +646,19 @@ static unsigned short COTMacKeyCode(NSEvent *event) {
 }
 
 - (BOOL)handleZoomShortcut:(NSEvent *)event {
-  NSUInteger flags = [event modifierFlags];
-  BOOL ctrl = (flags & NSEventModifierFlagControl) != 0;
-  BOOL cmd = (flags & NSEventModifierFlagCommand) != 0;
-  if ((!ctrl && !cmd) || COTIsAltGrText(event)) {
-    return NO;  // AltGr+0 is } on a German layout, not "reset zoom"
-  }
-
-  NSString *characters = [event characters];
-  NSString *charactersIgnoringModifiers = [event charactersIgnoringModifiers];
-  unichar character = [characters length] > 0 ? [characters characterAtIndex:0] : 0;
-  unichar baseCharacter = [charactersIgnoringModifiers length] > 0 ? [charactersIgnoringModifiers characterAtIndex:0] : 0;
-  unsigned short keyCode = COTMacKeyCode(event);
-
-  if (character == '+' || baseCharacter == '+' || character == '=' || baseCharacter == '=' ||
-      keyCode == 24 || keyCode == 69) {
+  switch (COTZoomKeyDirection(event)) {
+  case 1:
     [self zoomIn];
     return YES;
-  }
-  if (character == '-' || baseCharacter == '-' || keyCode == 27 || keyCode == 78) {
+  case -1:
     [self zoomOut];
     return YES;
-  }
-  if (character == '0' || baseCharacter == '0' || keyCode == 29 || keyCode == 82) {
+  case 2:
     [self resetZoom];
     return YES;
+  default:
+    return NO;
   }
-
-  return NO;
 }
 
 - (void)updateInputMethodPosition {

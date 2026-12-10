@@ -12,6 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// scrolling), then the host's menu. HostPreferred: the host's main menu first; on GNUstep, where the Ctrl key is often
 /// Command, a menu item on "c" then takes Ctrl+C from the program. TerminalExclusive: the program gets every key that
 /// reaches the view; the view's shortcuts are off and the host's menu gets none.
+/// Under the first two, the zoom keys (Ctrl with +, =, - or 0, on any layout) go to the host's menu first, and the
+/// view zooms only when the menu doesn't take them.
 typedef NS_ENUM(NSInteger, COTKeyboardCapturePolicy) {
   COTKeyboardCapturePolicyTerminalDefault = 0,
   COTKeyboardCapturePolicyHostPreferred = 1,

@@ -133,26 +133,25 @@ static NSFont *COTFontWithFamily(NSString *family, CGFloat size) {
   theme.foregroundColor = COTColorFromHex(0x24292f);
   theme.cursorColor = COTColorFromHex(0x0b5cd5);
   theme.selectionColor = COTColorFromHex(0xc8daf5);
-  // Every colour here has a contrast of at least 4.4:1 on the background (WCAG's measure), and 3.8:1 on a light grey
-  // such as #ebebeb, where the dark theme's yellow, green, cyan and white are about 1:1. Green, yellow and cyan, the
-  // colours prompts and PSReadLine use most for plain text, reach 6:1 on #f3f3f3: thin anti-aliased strokes never
-  // reach their full colour, so text drawn in them reads lighter than the nominal figure.
+  // Every colour here has a contrast of at least 7:1 on #f3f3f3 (WCAG's measure; more on the #fafafa background),
+  // where the dark theme's yellow, green, cyan and white are about 1:1. Text never reaches its nominal colour:
+  // measured on Windows by darkest pixel, 6:1 came out at 4.3-4.6:1, so 7:1 leaves about 5:1 on screen.
   theme.ansiColors = [NSArray arrayWithObjects:
     COTColorFromHex(0x24292f),
-    COTColorFromHex(0xc4161c),
-    COTColorFromHex(0x156a2e),
-    COTColorFromHex(0x795500),
-    COTColorFromHex(0x0b5cd5),
-    COTColorFromHex(0x8250df),
-    COTColorFromHex(0x0b666f),
-    COTColorFromHex(0x5c6370),
-    COTColorFromHex(0x6e7781),
+    COTColorFromHex(0xa41217),
+    COTColorFromHex(0x135e29),
+    COTColorFromHex(0x6d4c00),
+    COTColorFromHex(0x094cb1),
+    COTColorFromHex(0x603ba5),
+    COTColorFromHex(0x0a5a62),
+    COTColorFromHex(0x40464f),
+    COTColorFromHex(0x4c5259),
     COTColorFromHex(0xa40e26),
-    COTColorFromHex(0x116329),
-    COTColorFromHex(0x744f00),
+    COTColorFromHex(0x105e27),
+    COTColorFromHex(0x6f4b00),
     COTColorFromHex(0x0349b4),
-    COTColorFromHex(0x6639ba),
-    COTColorFromHex(0x0a6168),
+    COTColorFromHex(0x6136b2),
+    COTColorFromHex(0x095b62),
     COTColorFromHex(0x3b4048),
     nil];
   return theme;

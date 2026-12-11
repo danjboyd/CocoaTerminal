@@ -137,6 +137,28 @@ static int COTZoomKeyDirection(NSEvent *event) {
   return 0;
 }
 
+// Whether the host's menu may see this key. GNUstep's NSMenu matches a key equivalent on the unmodified character and
+// ignores Shift for anything but letters, arrows and function keys, so a "-" item (Smaller) would take Ctrl+Shift+-,
+// which is Ctrl+_ (readline's and PSReadLine's undo). With Shift on a key that isn't a letter, the menu can't tell, so
+// it doesn't get the key, unless it's a zoom key (Ctrl+Shift+= is Ctrl++ on a US keyboard). macOS matches the shifted
+// character, so there the menu always may.
+static BOOL COTMenuMaySeeKey(NSEvent *event) {
+#if defined(__APPLE__)
+  (void)event;
+  return YES;
+#else
+  if (([event modifierFlags] & NSEventModifierFlagShift) == 0 || COTZoomKeyDirection(event) != 0) {
+    return YES;
+  }
+  NSString *base = [event charactersIgnoringModifiers];
+  unichar c = [base length] > 0 ? [base characterAtIndex:0] : 0;
+  if (c >= 0xF700 && c <= 0xF8FF) {
+    return YES;  // function keys, arrows: NSMenu does check Shift on these
+  }
+  return [[NSCharacterSet letterCharacterSet] characterIsMember:c];
+#endif
+}
+
 @implementation COTTerminalView (Input)
 
 - (BOOL)performKeyEquivalent:(NSEvent *)event {
@@ -166,7 +188,8 @@ static int COTZoomKeyDirection(NSEvent *event) {
     [self keyDown:event];
     return YES;
   }
-  if (policy == COTKeyboardCapturePolicyHostPreferred && [[NSApp mainMenu] performKeyEquivalent:event]) {
+  if (policy == COTKeyboardCapturePolicyHostPreferred && COTMenuMaySeeKey(event) &&
+      [[NSApp mainMenu] performKeyEquivalent:event]) {
     return YES;
   }
 

@@ -14,6 +14,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// reaches the view; the view's shortcuts are off and the host's menu gets none.
 /// Under the first two, the zoom keys (Ctrl with +, =, - or 0, on any layout) go to the host's menu first, and the
 /// view zooms only when the menu doesn't take them.
+/// Off macOS, Ctrl+Shift with a key that isn't a letter (Ctrl+Shift+- is Ctrl+_) never goes to the menu: GNUstep's menu
+/// ignores Shift there, so its Ctrl+- item would take it.
 typedef NS_ENUM(NSInteger, COTKeyboardCapturePolicy) {
   COTKeyboardCapturePolicyTerminalDefault = 0,
   COTKeyboardCapturePolicyHostPreferred = 1,

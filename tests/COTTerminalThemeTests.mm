@@ -70,11 +70,11 @@ int main() {
       std::exit(1);
     }
   }
-  // Green, yellow and cyan carry most coloured prompt text; anti-aliasing costs them contrast, so they keep a margin.
+  // Text never reaches its nominal colour (thin anti-aliased strokes): 7:1 nominal measured about 5:1 on Windows.
   NSColor *panelGrey = [NSColor colorWithCalibratedRed:0xf3 / 255.0 green:0xf3 / 255.0 blue:0xf3 / 255.0 alpha:1.0];
-  for (NSUInteger i = 2; i <= 6; i += (i == 3 ? 3 : 1)) {
-    if (contrast([[light ansiColors] objectAtIndex:i], panelGrey) < 5.9) {
-      std::cerr << "light theme ANSI colour " << i << " is below 6:1 on #f3f3f3\n";
+  for (NSUInteger i = 1; i < 16; i++) {
+    if (contrast([[light ansiColors] objectAtIndex:i], panelGrey) < 7.0) {
+      std::cerr << "light theme ANSI colour " << i << " is below 7:1 on #f3f3f3\n";
       std::exit(1);
     }
   }

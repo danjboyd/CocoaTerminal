@@ -18,7 +18,7 @@ static void expect(BOOL condition, const char *message) {
 
 @interface PolicyView : COTTerminalView {
 @public
-  int zooms, outs, copies, pastes, menu, bigger;
+  int zooms, outs, copies, pastes, menu, bigger, smaller;
 }
 @end
 @implementation PolicyView
@@ -27,6 +27,10 @@ static void expect(BOOL condition, const char *message) {
 - (void)bigger:(id)sender {
   (void)sender;
   bigger++;
+}
+- (void)smaller:(id)sender {
+  (void)sender;
+  smaller++;
 }
 - (void)copySelection { copies++; }
 - (void)pasteFromClipboard { pastes++; }
@@ -48,6 +52,11 @@ static NSEvent *Key(NSString *characters, NSString *base, NSUInteger flags) {
                         characters:characters charactersIgnoringModifiers:base isARepeat:NO keyCode:0];
 }
 
+// A key as AppKit delivers it: a key equivalent first, then keyDown: if nothing took it.
+static void Press(NSView *view, NSEvent *event) {
+  if (![view performKeyEquivalent:event]) [view keyDown:event];
+}
+
 static PolicyView *View(COTKeyboardCapturePolicy policy, BOOL focused, BOOL windowsClipboardKeys = NO,
                         BOOL biggerMenuItem = NO) {
   COTTerminalConfiguration *configuration = [COTTerminalConfiguration defaultConfiguration];
@@ -66,6 +75,7 @@ static PolicyView *View(COTKeyboardCapturePolicy policy, BOOL focused, BOOL wind
   [[menu addItemWithTitle:@"K" action:@selector(menuItem:) keyEquivalent:@"k"] setTarget:view];
   if (biggerMenuItem) {
     [[menu addItemWithTitle:@"Bigger" action:@selector(bigger:) keyEquivalent:@"+"] setTarget:view];
+    [[menu addItemWithTitle:@"Smaller" action:@selector(smaller:) keyEquivalent:@"-"] setTarget:view];
   }
   [NSApp setMainMenu:menu];
   return view;
@@ -110,10 +120,20 @@ int main() {
          "default: German Ctrl++ goes to the host's Bigger item");
   expect([view performKeyEquivalent:Key(@"+", cmd)] && view->bigger == 2 && view->zooms == 0,
          "default: Ctrl++ goes to the host's Bigger item");
-  expect([view performKeyEquivalent:Key(@"-", cmd)] && view->outs == 1, "default: Ctrl+- zooms out (no menu item)");
+  expect([view performKeyEquivalent:Key(@"-", cmd)] && view->smaller == 1 && view->outs == 0,
+         "default: Ctrl+- goes to the host's Smaller item");
   view = View(COTKeyboardCapturePolicyHostPreferred, YES, NO, YES);
   expect([view performKeyEquivalent:Key(ctrlBracket, @"+", cmd)] && view->bigger == 1 && view->zooms == 0,
          "host preferred: German Ctrl++ goes to the host's Bigger item");
+  // Ctrl+Shift+- is Ctrl+_ (undo), not the menu's Smaller: GNUstep's menu ignores Shift on "-" (Workforce build 10).
+  Press(view, Key(ctrlUnderscore, @"-", cmd | shift));
+  expect(view->smaller == 0 && view->outs == 0,
+         "host preferred: Ctrl+Shift+- goes to the program, not the menu's Smaller");
+  expect([view performKeyEquivalent:Key(@"-", cmd)] && view->smaller == 1, "host preferred: Ctrl+- is the menu's Smaller");
+  view = View(COTKeyboardCapturePolicyTerminalDefault, YES, NO, YES);
+  Press(view, Key(ctrlUnderscore, @"-", cmd | shift));
+  expect(view->smaller == 0 && view->outs == 0,
+         "default: Ctrl+Shift+- goes to the program, not the menu's Smaller");
   view = View(COTKeyboardCapturePolicyTerminalDefault, YES);
   expect([view performKeyEquivalent:Key(ctrlBracket, @"+", cmd)] && view->zooms == 1,
          "no menu item: German Ctrl++ zooms the view instead of sending Ctrl+]");
@@ -121,6 +141,7 @@ int main() {
   [view keyDown:Key(ctrlUnderscore, @"-", cmd | shift)];
   expect(view->outs == 0,
          "Ctrl+Shift+- is still Ctrl+_ for the program");
+  expect([view performKeyEquivalent:Key(@"-", cmd)] && view->outs == 1, "no menu item: Ctrl+- zooms the view out");
   view = View(COTKeyboardCapturePolicyTerminalExclusive, YES, NO, YES);
   expect([view performKeyEquivalent:Key(ctrlBracket, @"+", cmd)] && view->bigger == 0 && view->zooms == 0,
          "exclusive: German Ctrl++ goes to the program");

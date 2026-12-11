@@ -100,6 +100,27 @@ int main() {
   scrollGrid.ingest(scroll, std::char_traits<char>::length(scroll));
   expect(scrollGrid.scrollbackLineCount() > 0, "expected scrollback after overflowing rows");
 
+  {
+    // A line goes into the scrollback without its trailing plain blanks; one with a coloured blank keeps it. Read
+    // back, both are as wide as the screen.
+    cot::TerminalGrid grid(40, 3);
+    grid.setScrollbackLimit(50);
+    const char *text = "short\r\n\033[44mblue  \033[0m\r\nc\r\nd\r\ne";
+    grid.ingest(text, std::char_traits<char>::length(text));
+    expect(grid.scrollbackLineCount() == 2, "two lines scrolled off");
+    expect(grid.scrollbackLine(0).size() == 5, "the short line is kept without its trailing blanks");
+    expect(grid.scrollbackLine(1).size() == 6, "the coloured blanks are kept");
+    expect(grid.scrollbackLine(1)[5].attributes.background.kind == cot::TerminalColor::Kind::Palette,
+           "with their colour");
+    grid.setViewportOffset(2);
+    std::vector<std::vector<cot::TerminalCell>> cells = grid.viewportCells();
+    expect(cells.size() == 3 && cells[0].size() == 40 && cells[1].size() == 40, "read back at the screen's width");
+    expect(cells[0][5].text == " " && cells[0][39].text == " ", "the rest of the line is blank");
+    expect(cells[0][4].text == "t" && cells[1][0].text == "b" && cells[1][5].attributes.background.kind == cot::TerminalColor::Kind::Palette &&
+               cells[1][6].attributes.background.kind == cot::TerminalColor::Kind::Default,
+           "and its text and colours are as they were");
+  }
+
   cot::TerminalGrid alternateGrid(20, 3);
   const char *alternate = "main\033[?1049halt\033[?1049lback";
   alternateGrid.ingest(alternate, std::char_traits<char>::length(alternate));

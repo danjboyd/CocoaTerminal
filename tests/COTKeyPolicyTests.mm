@@ -18,12 +18,16 @@ static void expect(BOOL condition, const char *message) {
 
 @interface PolicyView : COTTerminalView {
 @public
-  int zooms, outs, copies, pastes, menu, bigger, smaller;
+  int zooms, outs, copies, pastes, menu, bigger, smaller, undos;
 }
 @end
 @implementation PolicyView
 - (void)zoomIn { zooms++; }
 - (void)zoomOut { outs++; }
+- (void)keyDown:(NSEvent *)event {
+  if ([[event characters] isEqualToString:@"\037"]) undos++;  // Ctrl+_ on its way to the program
+  [super keyDown:event];
+}
 - (void)bigger:(id)sender {
   (void)sender;
   bigger++;
@@ -52,9 +56,12 @@ static NSEvent *Key(NSString *characters, NSString *base, NSUInteger flags) {
                         characters:characters charactersIgnoringModifiers:base isARepeat:NO keyCode:0];
 }
 
-// A key as AppKit delivers it: a key equivalent first, then keyDown: if nothing took it.
+// A key as GNUstep's -[NSApplication sendEvent:] delivers it: the window's key equivalents (down to the focused view),
+// then the main menu's, and only then keyDown:. Calling the view's -performKeyEquivalent: alone would skip the menu.
 static void Press(NSView *view, NSEvent *event) {
-  if (![view performKeyEquivalent:event]) [view keyDown:event];
+  if (![[view window] performKeyEquivalent:event] && ![[NSApp mainMenu] performKeyEquivalent:event]) {
+    [view keyDown:event];
+  }
 }
 
 static PolicyView *View(COTKeyboardCapturePolicy policy, BOOL focused, BOOL windowsClipboardKeys = NO,
@@ -127,12 +134,12 @@ int main() {
          "host preferred: German Ctrl++ goes to the host's Bigger item");
   // Ctrl+Shift+- is Ctrl+_ (undo), not the menu's Smaller: GNUstep's menu ignores Shift on "-" (Workforce build 10).
   Press(view, Key(ctrlUnderscore, @"-", cmd | shift));
-  expect(view->smaller == 0 && view->outs == 0,
+  expect(view->smaller == 0 && view->outs == 0 && view->undos == 1,
          "host preferred: Ctrl+Shift+- goes to the program, not the menu's Smaller");
   expect([view performKeyEquivalent:Key(@"-", cmd)] && view->smaller == 1, "host preferred: Ctrl+- is the menu's Smaller");
   view = View(COTKeyboardCapturePolicyTerminalDefault, YES, NO, YES);
   Press(view, Key(ctrlUnderscore, @"-", cmd | shift));
-  expect(view->smaller == 0 && view->outs == 0,
+  expect(view->smaller == 0 && view->outs == 0 && view->undos == 1,
          "default: Ctrl+Shift+- goes to the program, not the menu's Smaller");
   view = View(COTKeyboardCapturePolicyTerminalDefault, YES);
   expect([view performKeyEquivalent:Key(ctrlBracket, @"+", cmd)] && view->zooms == 1,

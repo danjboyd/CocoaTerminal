@@ -147,7 +147,9 @@ static BOOL COTMenuMaySeeKey(NSEvent *event) {
   (void)event;
   return YES;
 #else
-  if (([event modifierFlags] & NSEventModifierFlagShift) == 0 || COTZoomKeyDirection(event) != 0) {
+  NSUInteger flags = [event modifierFlags];
+  if ((flags & NSEventModifierFlagShift) == 0 ||
+      (flags & (NSEventModifierFlagControl | NSEventModifierFlagCommand)) == 0 || COTZoomKeyDirection(event) != 0) {
     return YES;
   }
   NSString *base = [event charactersIgnoringModifiers];
@@ -188,8 +190,13 @@ static BOOL COTMenuMaySeeKey(NSEvent *event) {
     [self keyDown:event];
     return YES;
   }
-  if (policy == COTKeyboardCapturePolicyHostPreferred && COTMenuMaySeeKey(event) &&
-      [[NSApp mainMenu] performKeyEquivalent:event]) {
+  // A key the menu mustn't see is claimed here: returning NO would only let NSApplication offer it to the main menu
+  // itself, which is how Ctrl+Shift+- still reached View > Smaller (Workforce, GNUstep's -sendEvent:).
+  if (!COTMenuMaySeeKey(event)) {
+    [self keyDown:event];
+    return YES;
+  }
+  if (policy == COTKeyboardCapturePolicyHostPreferred && [[NSApp mainMenu] performKeyEquivalent:event]) {
     return YES;
   }
 

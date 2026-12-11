@@ -244,7 +244,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
 
 - (void)dealloc {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(performPendingTerminalSizeUpdate) object:nil];
-  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(performPendingScreenUpdate) object:nil];
+  [self cancelScheduledScreenUpdate];
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(updateInputMethodPosition) object:nil];
   [[NSNotificationCenter defaultCenter] removeObserver:self];
   [_session setDelegate:nil];
@@ -315,7 +315,6 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   // on its way to the main thread) hasn't marked the view dirty yet, so -displayIfNeeded would draw nothing new and the
   // capture (GNUstep reads the window's backing store) would predate it. Apply the update now; with no dirty rows
   // recorded it redraws the whole view.
-  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(performPendingScreenUpdate) object:nil];
   [self performPendingScreenUpdate];
   [self displayIfNeeded];
   // Drawn straight into the window, the frame isn't in anything GNUstep can read back: render it once more off screen,
@@ -840,30 +839,53 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   return NSMakeRect(0.0, y, [self bounds].size.width, lineHeight);
 }
 
-// In the modes the app runs its loop in while tracking a menu or a drag, or showing a modal panel, as well as the
-// default one: a timer in the default mode alone waited, with new output not drawn, until something (a click) brought
-// the loop back to it.
-static NSArray *COTTerminalRepaintModes(void) {
-  static NSArray *modes = nil;
-  if (modes == nil) {
-    modes = [[NSArray alloc] initWithObjects:NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode, nil];
-  }
-  return modes;
-}
-
+// The update's timer runs in the default mode and in the mode the loop is in when the update is asked for (a menu or
+// a drag being tracked, a modal panel): in the default mode alone it waited, with new output not drawn, until
+// something (a click) brought the loop back to it. Not in every mode at once: GNUstep base can keep a fired timer in
+// each other mode it was in until that mode runs again, and a modal panel's mode may never run: one dead timer per
+// screen update, about 30 a second while output streams.
 - (void)scheduleScreenUpdateAfterDelay:(NSTimeInterval)delay {
+  NSRunLoop *loop = [NSRunLoop currentRunLoop];
+  NSString *mode = [loop currentMode];
   if (_screenUpdateScheduled) {
+    // Asked again from another mode (the loop went into a menu or a panel since): fire in that one too.
+    if (_screenUpdateTimer != nil && mode != nil) {
+      [loop addTimer:_screenUpdateTimer forMode:mode];
+    }
     return;
   }
   _screenUpdateScheduled = YES;
-  [self performSelector:@selector(performPendingScreenUpdate) withObject:nil afterDelay:delay inModes:COTTerminalRepaintModes()];
+  _screenUpdateTimer = [[NSTimer timerWithTimeInterval:delay
+                                                target:self
+                                              selector:@selector(screenUpdateTimerFired:)
+                                              userInfo:nil
+                                               repeats:NO] retain];
+  [loop addTimer:_screenUpdateTimer forMode:NSDefaultRunLoopMode];
+  if (mode != nil && ![mode isEqualToString:NSDefaultRunLoopMode]) {
+    [loop addTimer:_screenUpdateTimer forMode:mode];
+  }
+}
+
+- (void)screenUpdateTimerFired:(NSTimer *)timer {
+  if (timer != _screenUpdateTimer) {
+    return;
+  }
+  [_screenUpdateTimer autorelease];  // the loop may still be using it
+  _screenUpdateTimer = nil;
+  [self performPendingScreenUpdate];
+}
+
+- (void)cancelScheduledScreenUpdate {
+  [_screenUpdateTimer invalidate];
+  [_screenUpdateTimer release];
+  _screenUpdateTimer = nil;
+  _screenUpdateScheduled = NO;
 }
 
 - (void)scheduleScreenUpdate {
   if (_hiddenRecheck) {
     // New output: the update comes at the usual rate, not with the slower look for a hidden view being shown.
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(performPendingScreenUpdate) object:nil];
-    _screenUpdateScheduled = NO;
+    [self cancelScheduledScreenUpdate];
     _hiddenRecheck = NO;
   }
   [self scheduleScreenUpdateAfterDelay:COTTerminalRepaintInterval()];
@@ -927,7 +949,7 @@ static NSArray *COTTerminalRepaintModes(void) {
 }
 
 - (void)performPendingScreenUpdate {
-  _screenUpdateScheduled = NO;
+  [self cancelScheduledScreenUpdate];  // done now: the scheduled one would only repeat it
   BOOL recheck = _hiddenRecheck;
   _hiddenRecheck = NO;
   BOOL hidden = [self isHiddenOrHasHiddenAncestor] || [self window] == nil;

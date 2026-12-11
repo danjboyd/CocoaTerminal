@@ -6,12 +6,19 @@
 //   scheduled (and, on Linux, delivered to the main thread) in the default mode only;
 // - output that came while the view was hidden (a tab or panel not shown), when nothing drew it once the view was
 //   shown again.
+// Also that output in a modal panel's mode is drawn, and that streaming output leaves no fired timers behind: with
+// each update's timer in every mode at once, GNUstep base kept one per update in a mode that never ran (about 30 a
+// second while output streamed).
 // Needs a display; skips without.
 
 #import <CocoaTerminal/CocoaTerminal.h>
 
 #include <cstdlib>
 #include <iostream>
+
+#if defined(GNUSTEP)
+#import <Foundation/NSDebug.h>
+#endif
 
 static void expect(BOOL condition, const char *message) {
   if (!condition) {
@@ -48,6 +55,9 @@ int main() {
     return 0;
   }
 #endif
+#if defined(GNUSTEP)
+  GSDebugAllocationActive(YES);  // to count live timers
+#endif
   [NSApplication sharedApplication];
   COTTerminalConfiguration *configuration = [COTTerminalConfiguration defaultConfiguration];
   // Each line waits for a file the test creates, so it comes exactly when the test wants it.
@@ -58,7 +68,10 @@ int main() {
   NSString *script = [NSString stringWithFormat:
       @"cd '%@' || exit 1; printf 'START\\r\\n'; "
        "while [ ! -e go1 ]; do sleep 0.1; done; printf 'TRACKED\\r\\n'; "
-       "while [ ! -e go2 ]; do sleep 0.1; done; printf 'HIDDEN\\r\\n'; exec sleep 60",
+       "while [ ! -e go2 ]; do sleep 0.1; done; printf 'HIDDEN\\r\\n'; "
+       "while [ ! -e go3 ]; do sleep 0.1; done; printf 'MODAL\\r\\n'; "
+       "while [ ! -e go4 ]; do sleep 0.1; done; i=0; while [ $i -lt 100 ]; do printf 'line %%d\\r\\n' $i; "
+       "i=$((i+1)); sleep 0.02; done; printf 'STREAMED\\r\\n'; exec sleep 60",
       portableDir];
 #if defined(_WIN32)
   NSString *shell = @"C:\\msys64\\usr\\bin\\sh.exe";  // MSYS2's, as the bench uses
@@ -106,6 +119,36 @@ int main() {
   SpinInMode(NSDefaultRunLoopMode, 1.0);
   std::cout << "full redraws once shown: " << (Counter(view, @"fullRedraws") - fullRedraws) << "\n";
   expect(Counter(view, @"fullRedraws") > fullRedraws, "the whole screen is drawn once the view is shown again");
+
+  // 3. Output while the loop runs in a modal panel's mode only.
+  updates = Counter(view, @"screenUpdates");
+  [[NSFileManager defaultManager] createFileAtPath:[dir stringByAppendingPathComponent:@"go3"] contents:nil attributes:nil];
+  deadline = [NSDate dateWithTimeIntervalSinceNow:10];
+  while ([deadline timeIntervalSinceNow] > 0 && !AnyLineHasPrefix(session, @"MODAL")) SpinInMode(NSModalPanelRunLoopMode, 0.05);
+  expect(AnyLineHasPrefix(session, @"MODAL"), "the output arrives in a modal panel's mode");
+  SpinInMode(NSModalPanelRunLoopMode, 0.5);
+  std::cout << "screen updates in a modal panel's mode: " << (Counter(view, @"screenUpdates") - updates) << "\n";
+  expect(Counter(view, @"screenUpdates") > updates, "the view updates for output that came in a modal panel's mode");
+
+  // 4. Streaming output, in the default mode only (as when nothing is tracked and no panel is up).
+  SpinInMode(NSDefaultRunLoopMode, 0.5);
+  updates = Counter(view, @"screenUpdates");
+#if defined(GNUSTEP)
+  int timersBefore = GSDebugAllocationCount([NSTimer class]);
+#endif
+  [[NSFileManager defaultManager] createFileAtPath:[dir stringByAppendingPathComponent:@"go4"] contents:nil attributes:nil];
+  deadline = [NSDate dateWithTimeIntervalSinceNow:30];
+  while ([deadline timeIntervalSinceNow] > 0 && !AnyLineHasPrefix(session, @"STREAMED")) SpinInMode(NSDefaultRunLoopMode, 0.05);
+  expect(AnyLineHasPrefix(session, @"STREAMED"), "the streamed output arrives");
+  SpinInMode(NSDefaultRunLoopMode, 0.5);
+  NSUInteger streamedUpdates = Counter(view, @"screenUpdates") - updates;
+  std::cout << "screen updates while streaming: " << streamedUpdates << "\n";
+  expect(streamedUpdates >= 10, "streaming output updates the screen many times");
+#if defined(GNUSTEP)
+  int timersAfter = GSDebugAllocationCount([NSTimer class]);
+  std::cout << "live timers: " << timersBefore << " before streaming, " << timersAfter << " after\n";
+  expect(timersAfter - timersBefore < 5, "screen updates leave no timers behind");
+#endif
 
   [session terminate];
   [[NSFileManager defaultManager] removeItemAtPath:dir error:NULL];

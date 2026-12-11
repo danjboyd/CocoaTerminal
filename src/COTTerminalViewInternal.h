@@ -63,6 +63,7 @@ static inline BOOL COTSpanHasCell(COTCellSpan span, NSInteger row, NSInteger col
   BOOL _selectingLocally;
   BOOL _terminalSizeUpdateScheduled;
   BOOL _screenUpdateScheduled;
+  NSTimer *_screenUpdateTimer;  // the scheduled update's (retained); nil when none is
   BOOL _hiddenRecheck;  // the scheduled update only looks whether a hidden view has been shown
   BOOL _pendingFullRedraw;
   NSMutableIndexSet *_pendingDirtyRows;
@@ -117,6 +118,7 @@ static inline BOOL COTSpanHasCell(COTCellSpan span, NSInteger row, NSInteger col
 - (void)scheduleHiddenRecheck;
 - (void)recordPerfUpdateWithDirtyRowCount:(NSUInteger)dirtyRowCount;
 - (void)performPendingScreenUpdate;
+- (void)cancelScheduledScreenUpdate;
 // COTTerminalView+Input.mm: keys, mouse, the input method
 - (void)cellCoordinatesForEvent:(NSEvent *)event row:(NSInteger *)outRow column:(NSInteger *)outColumn;
 - (void)sendMouseReportForEvent:(NSEvent *)event button:(int)button pressed:(BOOL)pressed;

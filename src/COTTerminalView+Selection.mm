@@ -345,7 +345,7 @@ void COTTerminalViewSelectionPart(void) {}
 
 - (BOOL)control:(NSControl *)control textView:(NSTextView *)textView doCommandBySelector:(SEL)command {
   (void)textView;
-  if (control == _findField && (command == @selector(cancelOperation:) || command == @selector(complete:))) {
+  if (control == _findField && (sel_isEqual(command, @selector(cancelOperation:)) || sel_isEqual(command, @selector(complete:)))) {
     [self hideFindBar];
     return YES;
   }
@@ -378,13 +378,15 @@ void COTTerminalViewSelectionPart(void) {}
   [self selectAll];
 }
 
+// Selectors are compared with sel_isEqual: GNUstep's runtime can hold several of one name, one for each type signature,
+// and an app's menu item may have another than this library's.
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
   SEL action = [item action];
-  if (action == @selector(copy:)) {
+  if (sel_isEqual(action, @selector(copy:))) {
     return [_session allowsLocalCopy] && _hasSelection;
   }
-  if (action == @selector(paste:)) return [_session allowsInput];
-  if (action == @selector(selectAll:)) {
+  if (sel_isEqual(action, @selector(paste:))) return [_session allowsInput];
+  if (sel_isEqual(action, @selector(selectAll:))) {
     return YES;
   }
   return YES;

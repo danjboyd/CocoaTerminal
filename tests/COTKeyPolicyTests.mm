@@ -9,6 +9,10 @@
 #include <cstdlib>
 #include <iostream>
 
+#if defined(GNUSTEP)
+#import <objc/runtime.h>
+#endif
+
 static void expect(BOOL condition, const char *message) {
   if (!condition) {
     std::cerr << "FAIL: " << message << "\n";
@@ -177,6 +181,24 @@ int main() {
   [view selectAll];
   expect([view performKeyEquivalent:Key(@"v", ctrl)] && view->pastes == 0, "exclusive: Ctrl+V goes to the program");
   expect([view performKeyEquivalent:Key(@"c", ctrl)] && view->copies == 0, "exclusive: Ctrl+C goes to the program");
+
+  // Edit > Copy is on only with a selection, whichever selector of that name the app's menu item has: GNUstep's
+  // runtime can hold several, one for each type signature, so they differ as pointers.
+  SEL copySelectors[] = {
+    @selector(copy:), NSSelectorFromString(@"copy:"),
+#if defined(GNUSTEP)
+    sel_registerTypedName_np("copy:", ""), sel_registerTypedName_np("copy:", "v24@0:8@16"),
+#endif
+  };
+  COTTerminalView *interactive = [[[COTTerminalView alloc] initWithFrame:NSMakeRect(0, 0, 400, 200)
+                                                           configuration:[COTTerminalConfiguration defaultConfiguration]] autorelease];
+  for (SEL action : copySelectors) {
+    NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:@"Copy" action:action keyEquivalent:@""] autorelease];
+    [interactive clearSelection];
+    expect(![interactive validateMenuItem:item], "Copy is off with no selection");
+    [interactive selectAll];
+    expect([interactive validateMenuItem:item], "Copy is on with a selection");
+  }
 
   COTTerminalConfiguration *on = [COTTerminalConfiguration defaultConfiguration];
   expect(![on controlVPastes] && ![on controlCCopiesSelection], "the Windows clipboard keys should be off by default");

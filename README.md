@@ -20,9 +20,8 @@ Needs Windows 10 1809 or later (ConPTY) and MSYS2's CLANG64 GNUstep packages:
 
 ```sh
 pacman -S --needed mingw-w64-clang-x86_64-{gnustep-base,gnustep-gui,gnustep-back,libvterm,cmake,ninja}
-cmake -S . -B build-win -G Ninja \
-  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-  -DCMAKE_OBJC_COMPILER=clang -DCMAKE_OBJCXX_COMPILER=clang++
+pacman -S --needed --overwrite '/clang64/include/Block*.h' mingw-w64-clang-x86_64-libdispatch  # libobjc2 has Block.h too
+CC=clang CXX=clang++ OBJC=clang OBJCXX=clang++ cmake -S . -B build-win -G Ninja
 cmake --build build-win
 ctest --test-dir build-win
 ```

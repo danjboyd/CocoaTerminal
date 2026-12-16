@@ -616,13 +616,15 @@ void COTRunMainDelivery(void *context) {
   NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
   if (now - _perfLastLogTime >= 1.0) {
     fprintf(stderr,
-            "[CocoaTerminal session perf] reads=%lu bytes=%lu ingests=%lu publishes=%lu dirtyRows=%lu fullRedraws=%lu\n",
+            "[CocoaTerminal session perf] reads=%lu bytes=%lu ingests=%lu publishes=%lu dirtyRows=%lu fullRedraws=%lu "
+            "scrollback=%lu\n",
             (unsigned long)_perfReadNotifications,
             (unsigned long)_perfBytesRead,
             (unsigned long)_perfIngests,
             (unsigned long)_perfPublishes,
             (unsigned long)_perfDirtyRows,
-            (unsigned long)_perfFullRedraws);
+            (unsigned long)_perfFullRedraws,
+            (unsigned long)snapshot->scrollbackLineCount);
     fflush(stderr);
     _perfReadNotifications = 0;
     _perfBytesRead = 0;

@@ -136,4 +136,8 @@ For diagnosis and tuning rather than for apps to set: `COCOATERMINAL_RENDERER` (
 `COCOATERMINAL_CONPTY` (`system` or a `conpty.dll` path), `COCOATERMINAL_GL_PRESENT` (`window`, `image`),
 `COCOATERMINAL_GL_GLYPHS`, `COCOATERMINAL_GL_ANTIALIAS`, `COCOATERMINAL_GL_CONTRAST`, `COCOATERMINAL_GL_GAMMA`,
 `COCOATERMINAL_GL_HINTING`, `COCOATERMINAL_GL_VSYNC`, `COCOATERMINAL_MAX_FPS`, `COCOATERMINAL_FONT_DPI`,
-`COCOATERMINAL_PERF_LOG=1`, `COCOATERMINAL_GL_DEBUG=1`.
+`COCOATERMINAL_PERF_LOG=1`, `COCOATERMINAL_GL_DEBUG=1`, `COTTERMINAL_DEBUG_KEYS=1`.
+
+`COCOATERMINAL_PERF_LOG` writes to stderr, at most once a second for each terminal and only while it has output: reads,
+bytes, redraws and `scrollback`, the lines of scrollback held. An app can read that count itself at any time with
+`-[COTTerminalSession scrollbackLineCount]`. `COTTERMINAL_DEBUG_KEYS` logs the keys pressed, so don't leave it on.

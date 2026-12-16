@@ -35,6 +35,8 @@ class GLContext {
 public:
   virtual ~GLContext() = default;
   virtual bool makeCurrent() = 0;
+  // Called when the renderer has finished with the context for now. One it made itself is let go, if that matters here.
+  virtual void doneCurrent() {}
   virtual void *proc(const char *name) = 0;  // any OpenGL function, 1.1 ones included
   virtual std::string description() const = 0;
 };

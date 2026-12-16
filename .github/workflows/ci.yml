@@ -13,6 +13,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CC: clang
+  CXX: clang++
+  OBJC: clang
+  OBJCXX: clang++
+
 jobs:
   linux:
     name: Linux
@@ -58,9 +64,7 @@ jobs:
           export PKG_CONFIG_PATH="$PREFIX/System/Library/Libraries/pkgconfig:$PREFIX/Local/Library/Libraries/pkgconfig:$PREFIX/lib/pkgconfig"
           find "$PREFIX" -name '*.pc'
           export CPATH="$PREFIX/include" LIBRARY_PATH="$PREFIX/lib"
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOCOATERMINAL_GL_RENDERER=ON \
-            -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
-            -DCMAKE_OBJC_COMPILER=/usr/bin/clang -DCMAKE_OBJCXX_COMPILER=/usr/bin/clang++
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOCOATERMINAL_GL_RENDERER=ON
           cmake --build build
 
       - name: Test
@@ -103,8 +107,7 @@ jobs:
       - name: Build
         run: |
           pacman -Q | grep -E 'gnustep|libobjc2|clang-[0-9]|libvterm'
-          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_OBJC_COMPILER=clang -DCMAKE_OBJCXX_COMPILER=clang++
+          cmake -S . -B build -G Ninja
           cmake --build build
 
       - name: Test

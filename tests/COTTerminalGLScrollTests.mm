@@ -96,6 +96,19 @@ int main() {
   std::cout << "out of the scroll view: " << [back UTF8String] << "\n";
   expect([back isEqualToString:@"window"], "out of the scroll view, OpenGL draws into the window again");
 
+  // Both kinds in one window, drawn in turn: neither may take OpenGL away from the other (on Linux one is GLX and the
+  // other EGL, and a thread has one current context between them).
+  [view setFrame:NSMakeRect(0, 120, 480, 120)];
+  COTTerminalView *second = [[COTTerminalView alloc] initWithFrame:NSMakeRect(0, 0, 480, 240) configuration:configuration];
+  NSScrollView *lower = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, 480, 120)];
+  [content addSubview:lower];
+  [lower setDocumentView:second];
+  NSString *lowerKind = Presentation(window, second);
+  NSString *upperKind = Presentation(window, view);
+  std::cout << "together: " << [upperKind UTF8String] << " and " << [lowerKind UTF8String] << "\n";
+  expect([upperKind isEqualToString:@"window"], "beside one in a scroll view, OpenGL still draws into the window");
+  expect([lowerKind isEqualToString:@"image"], "beside one drawn into the window, OpenGL still draws an image");
+
   std::cout << "COTTerminalGLScrollTests passed\n";
   [pool release];
   return 0;

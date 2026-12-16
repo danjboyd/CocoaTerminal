@@ -59,6 +59,8 @@ typedef NS_ENUM(NSInteger, COTTerminalSizingPolicy) {
 @property (nonatomic, copy) NSString *workingDirectory;
 @property (nonatomic, copy) NSString *terminalType;
 @property (nonatomic, retain) COTTerminalTheme *theme;
+/// The theme's font. Setting it takes the font's face, and its point size as the theme's fontSize (so off macOS it's
+/// drawn larger, as the theme's font is).
 @property (nonatomic, retain) NSFont *font;
 @property (nonatomic, retain) NSColor *foregroundColor;
 @property (nonatomic, retain) NSColor *backgroundColor;

@@ -45,11 +45,23 @@ static NSFont *COTFontWithFamily(NSString *family, CGFloat size) {
     // "Lucida Console" is LucidaConsole and "Courier New" CourierNewPSMT): ask for the family's regular face.
     font = [[NSFontManager sharedFontManager] fontWithFamily:family traits:0 weight:5 size:scaled];
   }
-  if (font == nil) {
-    font = [NSFont userFixedPitchFontOfSize:scaled];
-  }
+  if (font != nil) return font;
+  font = [NSFont userFixedPitchFontOfSize:scaled];
   if (font == nil) {
     font = [NSFont systemFontOfSize:scaled];
+  }
+  if ([family length] > 0) {
+    // Say so, once for each name: a font that isn't installed otherwise just looks like the wrong one.
+    static NSMutableSet *missing = nil;
+    @synchronized([COTTerminalTheme class]) {
+      if (missing == nil) missing = [[NSMutableSet alloc] init];
+      if (![missing containsObject:family]) {
+        [missing addObject:family];
+        fprintf(stderr, "[CocoaTerminal] font \"%s\" isn't installed; using %s\n", [family UTF8String],
+                [([font fontName] ?: @"no font") UTF8String]);
+        fflush(stderr);
+      }
+    }
   }
   return font;
 }
@@ -181,7 +193,7 @@ static NSFont *COTFontWithFamily(NSString *family, CGFloat size) {
   copy.name = self.name;
   copy.fontFamily = self.fontFamily;
   copy.fontSize = self.fontSize;
-  copy.font = _font;
+  copy->_font = [_font retain];  // not -setFont:, which would rename the family to the font's own name
   copy.foregroundColor = self.foregroundColor;
   copy.backgroundColor = self.backgroundColor;
   copy.cursorColor = self.cursorColor;
@@ -216,11 +228,17 @@ static NSFont *COTFontWithFamily(NSString *family, CGFloat size) {
   return _font;
 }
 
+// The family and size follow the font, so a zoom or anything else that looks the font up again gets the same face.
+// fontSize is in the theme's points, which -font scales up to draw.
 - (void)setFont:(NSFont *)font {
-  if (_font != font) {
-    [_font release];
-    _font = [font retain];
+  if (_font == font) return;
+  [font retain];
+  if (font != nil) {
+    [self setFontFamily:[font fontName]];
+    [self setFontSize:[font pointSize] / COTGNUstepFontScale()];
   }
+  [_font release];
+  _font = font;
 }
 
 - (void)dealloc {

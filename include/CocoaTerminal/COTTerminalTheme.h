@@ -14,8 +14,12 @@ typedef NS_ENUM(NSInteger, COTTerminalCursorStyle) {
 @interface COTTerminalTheme : NSObject <NSCopying>
 
 @property (nonatomic, copy) NSString *name;
+/// A family name ("Courier New") or a face's PostScript name. If it isn't installed, the user's fixed-pitch font is used
+/// and one line on stderr says so.
 @property (nonatomic, copy) NSString *fontFamily;
 @property (nonatomic) CGFloat fontSize;
+/// The font drawn, at its drawn size (off macOS, fontSize scaled from 72 to 96 dpi). Setting it sets fontFamily and
+/// fontSize to match, so zooming keeps the face; nil goes back to those two.
 @property (nonatomic, retain) NSFont *font;
 @property (nonatomic, retain) NSColor *foregroundColor;
 @property (nonatomic, retain) NSColor *backgroundColor;

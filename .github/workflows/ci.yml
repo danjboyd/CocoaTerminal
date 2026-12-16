@@ -1,0 +1,116 @@
+# Builds the library, demo and tests, and runs the tests, on Linux (X11, under Xvfb) and Windows (MSYS2 CLANG64).
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PREFIX: /home/runner/gnustep
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            clang lld cmake ninja-build pkg-config xvfb xauth fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
+            libvterm-dev libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri libglx-mesa0 \
+            libffi-dev libxml2-dev libxslt1-dev libgnutls28-dev libicu-dev libcurl4-gnutls-dev zlib1g-dev \
+            libcairo2-dev libfreetype-dev libfontconfig-dev libjpeg-dev libtiff-dev libpng-dev libgif-dev \
+            libx11-dev libxt-dev libxft-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxmu-dev
+
+      - name: GNUstep from the cache
+        id: gnustep
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.PREFIX }}
+          key: gnustep-ubuntu-24.04-${{ hashFiles('scripts/ci-gnustep-linux.sh') }}
+
+      - name: Build GNUstep (when it isn't cached)
+        if: steps.gnustep.outputs.cache-hit != 'true'
+        run: scripts/ci-gnustep-linux.sh
+
+      # Saved before the tests, so a failing one doesn't cost the next run this build.
+      - name: Cache GNUstep
+        if: steps.gnustep.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.PREFIX }}
+          key: ${{ steps.gnustep.outputs.cache-primary-key }}
+
+      - name: Build
+        run: |
+          set +u; . "$PREFIX/System/Library/Makefiles/GNUstep.sh"
+          export PKG_CONFIG_PATH="$PREFIX/System/Library/Libraries/pkgconfig:$PREFIX/Local/Library/Libraries/pkgconfig:$PREFIX/lib/pkgconfig"
+          find "$PREFIX" -name '*.pc'
+          export CPATH="$PREFIX/include" LIBRARY_PATH="$PREFIX/lib"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOCOATERMINAL_GL_RENDERER=ON \
+            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_OBJC_COMPILER=clang -DCMAKE_OBJCXX_COMPILER=clang++
+          cmake --build build
+
+      - name: Test
+        run: |
+          set +u; . "$PREFIX/System/Library/Makefiles/GNUstep.sh"
+          export LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH"
+          xvfb-run -a -s '-screen 0 1600x1200x24' ctest --test-dir build --timeout 150 --output-on-failure
+
+      - name: Keep the logs of a failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: linux-test-logs
+          path: build/Testing/Temporary
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: true
+          pacboy: >-
+            clang:p cmake:p ninja:p pkgconf:p libvterm:p freetype:p fontconfig:p libdispatch:p
+            gnustep-make:p gnustep-base:p gnustep-gui:p gnustep-back:p
+
+      - name: Build
+        run: |
+          pacman -Q | grep -E 'gnustep|libobjc2|clang-[0-9]|libvterm'
+          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DCMAKE_OBJC_COMPILER=clang -DCMAKE_OBJCXX_COMPILER=clang++
+          cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --timeout 150 --output-on-failure
+
+      - name: Keep the logs of a failure
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-test-logs
+          path: build/Testing/Temporary
+          if-no-files-found: ignore
+          retention-days: 7

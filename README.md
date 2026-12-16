@@ -44,6 +44,10 @@ Differences from Linux worth knowing:
   `conpty.dll` sits next to the executable it's used instead of the built-in functions; it passes every sequence
   through as the program wrote it. `COCOATERMINAL_CONPTY=system` forces the built-in one, or set it to a
   `conpty.dll`'s full path.
+- On Windows, narrowing the window while a full-screen program (vim, less) is open can leave the cursor on the wrong row
+  once it exits, so the shell writes over older text. That's Windows' console: it re-wraps the text but puts the cursor
+  back at the row it had before. Windows Terminal 1.25 does the same. To avoid it, leave the window's width alone until
+  the program exits, or set it back first.
 - A configuration's `renderer` (`COTTerminalRendererOpenGL`; in the demo's config, `[renderer] backend = "opengl"`)
   draws with OpenGL instead of Cairo; `COCOATERMINAL_RENDERER=gl`, `=cairo` or `=auto` overrides it. The default,
   `COTTerminalRendererAutomatic` (`"auto"`), uses OpenGL only where it draws straight into the window (below) with an

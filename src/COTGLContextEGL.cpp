@@ -27,6 +27,7 @@ struct GLXFunctions {
   GLXContext (*getCurrentContext)() = nullptr;
   Display *(*getCurrentDisplay)() = nullptr;
   GLXDrawable (*getCurrentDrawable)() = nullptr;
+  Bool (*makeCurrent)(Display *, GLXDrawable, GLXContext) = nullptr;
   void *(*getProcAddress)(const GLubyte *) = nullptr;
   void *proc(const char *name) const {
     return getProcAddress != nullptr ? getProcAddress(reinterpret_cast<const GLubyte *>(name)) : nullptr;
@@ -42,6 +43,7 @@ const GLXFunctions &TheGLX() {
       f.getCurrentContext = (GLXContext(*)())dlsym(library, "glXGetCurrentContext");
       f.getCurrentDisplay = (Display * (*)()) dlsym(library, "glXGetCurrentDisplay");
       f.getCurrentDrawable = (GLXDrawable(*)())dlsym(library, "glXGetCurrentDrawable");
+      f.makeCurrent = (Bool(*)(Display *, GLXDrawable, GLXContext))dlsym(library, "glXMakeCurrent");
       f.getProcAddress = (void *(*)(const GLubyte *))dlsym(library, "glXGetProcAddressARB");
     }
     return f;
@@ -201,9 +203,25 @@ public:
     return true;
   }
 
+  // A thread has one current context between GLX and EGL: while either holds it, libglvnd refuses the other. So with
+  // one terminal drawn straight into its window (GLX) and another through an image (EGL), each lets go for the other.
   bool makeCurrent() override {
     if (EGLF().GetCurrentContext() == _context) return true;
+#if defined(COCOATERMINAL_GLX)
+    // Whoever draws with GLX next makes its context current first, as an NSOpenGLView must anyway.
+    const GLXFunctions &glx = TheGLX();
+    if (glx.getCurrentContext != nullptr && glx.getCurrentDisplay != nullptr && glx.makeCurrent != nullptr &&
+        glx.getCurrentContext() != NULL) {
+      glx.makeCurrent(glx.getCurrentDisplay(), None, NULL);
+    }
+#endif
     return EGLF().MakeCurrent(_display, _surface, _surface, _context) == EGL_TRUE;
+  }
+
+  void doneCurrent() override {
+    if (EGLF().GetCurrentContext() == _context) {
+      EGLF().MakeCurrent(_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    }
   }
 
   void *proc(const char *name) override { return (void *)EGLF().GetProcAddress(name); }

@@ -250,13 +250,21 @@ struct Glyph {
   bool empty = true;
 };
 
+// Lets the context go at the end of a scope, whichever way it's left.
+struct ContextUse {
+  GLContext &context;
+  ~ContextUse() { context.doneCurrent(); }
+};
+
 class Renderer : public GLRenderer {
 public:
   // Its objects go with it while its context is current. A context of its own goes anyway, with all it holds; a
   // view's context outlives renderers (a zoom makes a new one), so they must be deleted. If the view's context isn't
   // current, it has gone, and its objects with it.
   ~Renderer() override {
-    if (!_context || !_context->makeCurrent() || !_gl.DeleteProgram) return;
+    if (!_context) return;
+    ContextUse use{*_context};
+    if (!_context->makeCurrent() || !_gl.DeleteProgram) return;
     if (_framebuffer) _gl.DeleteFramebuffers(1, &_framebuffer);
     if (_renderbuffer) _gl.DeleteRenderbuffers(1, &_renderbuffer);
     if (_atlasTexture) _gl.DeleteTextures(1, &_atlasTexture);
@@ -279,6 +287,7 @@ public:
     if (const char *g = getenv("COCOATERMINAL_GL_GAMMA")) _lightGamma = (float)atof(g);
     else _lightGamma = clearType ? 1.2f : 1.0f;
     std::string missing;
+    ContextUse use{*_context};
     if (!_context->makeCurrent() || !_gl.load(*_context, &missing)) {
       *error = missing.empty() ? "can't make the OpenGL context current" : "OpenGL has no " + missing;
       return false;
@@ -304,6 +313,7 @@ public:
   bool render(const GLFrame &frame, std::uint8_t *pixels, std::string *error) override {
     auto start = std::chrono::steady_clock::now();
     _timing = GLTiming();
+    ContextUse use{*_context};
     if (!_context->makeCurrent()) {
       *error = "can't make the OpenGL context current";
       return false;

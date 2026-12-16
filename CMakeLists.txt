@@ -226,6 +226,13 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_link_libraries(CocoaTerminalSessionShellTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalSessionShellTests COMMAND CocoaTerminalSessionShellTests)
 
+  # A real bash and vim in a window that changes size; skipped where they're missing.
+  add_executable(CocoaTerminalResizeShellTests tests/COTResizeShellTests.mm)
+  set_target_properties(CocoaTerminalResizeShellTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalResizeShellTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalResizeShellTests COMMAND CocoaTerminalResizeShellTests)
+  set_tests_properties(CocoaTerminalResizeShellTests PROPERTIES SKIP_RETURN_CODE 77)
+
   add_executable(CocoaTerminalAttributeTests tests/COTTerminalAttributeTests.mm)
   set_target_properties(CocoaTerminalAttributeTests PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_link_libraries(CocoaTerminalAttributeTests PRIVATE CocoaTerminal::CocoaTerminal)

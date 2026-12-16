@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            clang lld cmake ninja-build pkg-config xvfb xauth fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
+            clang lld cmake ninja-build pkg-config xvfb xauth vim-tiny fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
             libvterm-dev libegl-dev libgl-dev libegl-mesa0 libgl1-mesa-dri libglx-mesa0 \
             libffi-dev libxml2-dev libxslt1-dev libgnutls28-dev libicu-dev libcurl4-gnutls-dev zlib1g-dev \
             libcairo2-dev libfreetype-dev libfontconfig-dev libjpeg-dev libtiff-dev libpng-dev libgif-dev \
@@ -68,6 +68,8 @@ jobs:
           cmake --build build
 
       - name: Test
+        env:
+          COT_REQUIRE_RESIZE_TOOLS: 1  # bash and vim are here: their test fails rather than being skipped
         run: |
           set +u; . "$PREFIX/System/Library/Makefiles/GNUstep.sh"
           export LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH"

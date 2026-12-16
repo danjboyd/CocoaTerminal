@@ -790,7 +790,8 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
 
 - (void)setZoomFontSize:(CGFloat)fontSize {
   COTTerminalTheme *theme = [[_session configuration] theme];
-  CGFloat clamped = MIN(MAX(fontSize, 8.0), 32.0);
+  // 8 to 32, or as far as the size the host chose when that's outside: a reset must get back to it.
+  CGFloat clamped = MIN(MAX(fontSize, MIN(8.0, _baseFontSize)), MAX(32.0, _baseFontSize));
   if (fabs([theme fontSize] - clamped) < 0.01) {
     return;
   }

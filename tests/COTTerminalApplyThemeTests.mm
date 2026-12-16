@@ -115,6 +115,30 @@ int main(int argc, char **argv) {
     unlink(path);
   }
 
+  // A reset gets back to the size the host chose, also when it's outside the sizes zooming stops at.
+  // Needs a display.
+#if defined(_WIN32) || defined(__APPLE__)
+  BOOL display = YES;
+#else
+  BOOL display = getenv("DISPLAY") != NULL;
+#endif
+  if (display) [NSApplication sharedApplication];
+  for (NSNumber *chosen in [NSArray arrayWithObjects:[NSNumber numberWithDouble:6], [NSNumber numberWithDouble:40], nil]) {
+    if (!display) break;
+    CGFloat size = [chosen doubleValue];
+    COTTerminalView *view = [[COTTerminalView alloc] initWithFrame:NSMakeRect(0, 0, 400, 200) configuration:configuration];
+    COTTerminalTheme *unusual = [[COTTerminalTheme defaultTheme] copy];
+    [unusual setFontSize:size];
+    [view applyTheme:unusual];
+    if (size < 8) [view zoomIn];
+    else [view zoomOut];
+    expect([[[[view session] configuration] theme] fontSize] != size, "zooming should change the size");
+    [view resetZoom];
+    expect([[[[view session] configuration] theme] fontSize] == size, "resetZoom should return to any size the host chose");
+    [unusual release];
+    [view release];
+  }
+
   [configuration release];
   [pool drain];
   return 0;

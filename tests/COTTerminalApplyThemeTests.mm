@@ -138,6 +138,28 @@ int main(int argc, char **argv) {
     [unusual release];
     [view release];
   }
+  // The same for a font the host chose: its size and name, from the configuration as well as a later theme.
+  int points[] = {9, 12, 24, 48};
+  for (int i = 0; display && i < 8; i++) {
+    NSFont *font = [NSFont userFixedPitchFontOfSize:points[i % 4]];
+    COTTerminalTheme *theme = [[COTTerminalTheme defaultTheme] copy];
+    [theme setFont:font];
+    COTTerminalConfiguration *own = [[[COTTerminalConfiguration defaultConfiguration] copy] autorelease];
+    if (i < 4) [own setTheme:theme];
+    COTTerminalView *view = [[COTTerminalView alloc] initWithFrame:NSMakeRect(0, 0, 400, 200) configuration:own];
+    if (i >= 4) [view applyTheme:theme];
+    for (int z = 0; z < 60; z++) z < 30 ? [view zoomIn] : [view zoomOut];
+    [view zoomOut];
+    [view resetZoom];
+    NSFont *now = [[[[view session] configuration] theme] font];
+    if (fabs([now pointSize] - points[i % 4]) > 0.01 || ![[now fontName] isEqualToString:[font fontName]]) {
+      fprintf(stderr, "%d pt %s came back as %g pt %s\n", points[i % 4], [[font fontName] UTF8String], [now pointSize],
+              [[now fontName] UTF8String]);
+      expect(NO, "resetZoom should return to the host's font");
+    }
+    [theme release];
+    [view release];
+  }
 
   [configuration release];
   [pool drain];

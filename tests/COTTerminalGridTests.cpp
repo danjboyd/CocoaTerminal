@@ -470,5 +470,80 @@ int main() {
            "a double-width character in the scrollback");
   }
 
+  // A new width wraps the lines again and loses no text. (On Windows ConPTY does this and sends the screen again.)
+  {
+    cot::TerminalGrid grid(60, 6);
+    const std::string text = "0123456789 abcdefghijklmnopqrstuvwxyz ABCDEFGHIJ";
+    grid.ingest(text.data(), text.size());
+    grid.resize(25, 6);
+    expectLine(grid, 0, text.substr(0, 25));
+    expectLine(grid, 1, text.substr(25) + "  ");
+    expect(grid.cursorRow() == 1 && grid.cursorColumn() == 23, "the cursor stays after the text");
+    grid.resize(60, 6);
+    expectLine(grid, 0, text + std::string(12, ' '));
+    expect(grid.cursorRow() == 0 && grid.cursorColumn() == 48, "and comes back with it");
+  }
+  {
+    // Lines a program ended stay apart, full rows or not, and a link and a prompt stay on their text.
+    cot::TerminalGrid grid(10, 6);
+    const std::string text = "\033]133;A\007$ go\r\n0123456789\r\nsee \033]8;;http://x.org/\007the link\033]8;;\007 now\r\n\033]133;A\007$ ";
+    grid.ingest(text.data(), text.size());
+    for (std::size_t columns : {30, 5, 10, 30}) grid.resize(columns, 6);
+    expectLine(grid, 0, "$ go" + std::string(26, ' '));
+    expectLine(grid, 1, "0123456789" + std::string(20, ' '));
+    expectLine(grid, 2, "see the link now" + std::string(14, ' '));
+    expect(grid.hyperlinkAt(2, 4) == "http://x.org/" && grid.hyperlinkAt(2, 11) == "http://x.org/" &&
+               grid.hyperlinkAt(2, 3).empty() && grid.hyperlinkAt(2, 12).empty(), "a link moves with its text");
+    expect(grid.promptLines() == std::vector<std::size_t>({0, 3}), "prompts move with their lines");
+  }
+  {
+    // A full scrollback keeps its limit.
+    cot::TerminalGrid grid(20, 3);
+    grid.setScrollbackLimit(5);
+    for (int i = 0; i < 9; i++) {
+      std::string text = "\r\nline number " + std::to_string(i);
+      grid.ingest(text.data(), text.size());
+    }
+    grid.resize(6, 3);
+    expect(grid.scrollbackLineCount() == 5, "no more lines than the limit");
+    expectLine(grid, 2, "8     ");
+  }
+  for (unsigned seed = 1; seed <= 200; seed++) {
+    // Mixed text and sizes at random: the same lines, in order, once there's room for them all.
+    unsigned state = seed;
+    auto pick = [&state](unsigned from, unsigned to) {
+      state = state * 1103515245u + 12345u;
+      return from + (state >> 16) % (to - from + 1);
+    };
+    cot::TerminalGrid grid(pick(3, 40), pick(2, 12));
+    std::vector<std::string> wrote;
+    for (int step = 0; step < 30; step++) {
+      if (pick(0, 2) == 0) {
+        grid.resize(pick(3, 60), pick(2, 14));
+        continue;
+      }
+      std::string line;
+      for (unsigned n = pick(0, 70), i = 0; i < n; i++) {
+        unsigned kind = pick(0, 11);
+        line += kind == 0 ? "\344\270\255" : kind == 1 ? "e\314\201" : kind == 2 && i > 0 && i + 1 < n ? " "
+                : std::string(1, (char)('a' + pick(0, 25)));
+      }
+      std::string out = "\r\n" + std::string(pick(0, 3) == 0 ? "\033[44m" : "") + line + "\033[0m";
+      grid.ingest(out.data(), out.size());
+      if (!line.empty()) wrote.push_back(line);
+    }
+    grid.resize(400, 600);
+    std::vector<std::string> held;
+    for (const auto &row : grid.visibleCells()) {
+      std::string line;
+      for (const auto &cell : row) {
+        if (!cell.continuation) line += cell.text;
+      }
+      line.erase(line.find_last_not_of(' ') + 1);
+      if (!line.empty()) held.push_back(line);
+    }
+    expect(held == wrote, "resizing lost or changed text, seed " + std::to_string(seed));
+  }
+
   return 0;
 }

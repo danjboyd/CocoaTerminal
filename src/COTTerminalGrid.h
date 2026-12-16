@@ -91,7 +91,8 @@ public:
   TerminalGrid& operator=(const TerminalGrid&) = delete;
 
   void setScrollbackLimit(std::size_t limit);
-  // Whether a taller screen takes lines back from the scrollback (it does by default) or gets blank ones at the bottom.
+  // Whether the grid keeps the text itself when the size changes (it does by default): long lines are wrapped again at
+  // the new width, and a taller screen takes lines back from the scrollback. Off for a console that does it (ConPTY).
   void setGrowsIntoScrollback(bool grows) { growsIntoScrollback_ = grows; }
   void setOutputCallback(OutputCallback callback);
   void setTitleCallback(TitleCallback callback);
@@ -212,7 +213,9 @@ private:
   void syncCursor();
   FaintRewriter faint_;
   std::string partialCharacter_;  // a UTF-8 character the last write ended inside
-  void appendScrollback(std::vector<TerminalCell> line);
+  void appendScrollback(std::vector<TerminalCell> line, std::size_t wrapWidth);
+  std::size_t wrapWidthOfRow(int row, int continuationRow) const;
+  void rewrap(std::size_t newColumns, std::size_t newRows);
   TerminalCell cellFromVTermOpaque(const void* src) const;
   TerminalCell makeBlankCell() const;
   void markRowDirty(int row);
@@ -294,6 +297,11 @@ private:
   std::vector<std::vector<TerminalCell>> screen_;
   std::vector<std::string> visibleLines_;
   std::deque<std::vector<TerminalCell>> scrollback_;
+  // For each scrollback line, how many of its cells the next line continues (its width when it wrapped), or 0.
+  std::deque<std::size_t> scrollbackWraps_;
+  // While rewrap() rebuilds libvterm's screen: what it pushes is ignored, and what it pops comes from here.
+  bool rebuilding_ = false;
+  std::vector<std::vector<TerminalCell>> refill_;
   bool growsIntoScrollback_ = true;
   std::size_t scrollbackLimit_ = 10000;
 

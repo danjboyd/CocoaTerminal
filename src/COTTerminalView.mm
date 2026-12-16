@@ -772,6 +772,8 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   NSUInteger columns = MIN(MAX((NSUInteger)floor(usableWidth / cellWidth), 1), COTTerminalMaximumColumns);
   NSUInteger rows = MIN(MAX((NSUInteger)floor(usableHeight / lineHeight), 1), COTTerminalMaximumRows);
   if (columns != [_session columns] || rows != [_session rows]) {
+    // Lines wrap again at a new width, so a selection would be over other text.
+    if (columns != [_session columns]) [self clearSelection];
     [_session resizeToColumns:columns rows:rows];
   }
 }

@@ -215,7 +215,16 @@ private:
   std::string partialCharacter_;  // a UTF-8 character the last write ended inside
   void appendScrollback(std::vector<TerminalCell> line, std::size_t wrapWidth);
   std::size_t wrapWidthOfRow(int row, int continuationRow) const;
-  void rewrap(std::size_t newColumns, std::size_t newRows);
+  // The main screen as it was at some size: its rows, with "" for a cell nothing was written to.
+  struct MainScreen {
+    std::vector<std::vector<TerminalCell>> rows;
+    std::vector<std::size_t> wraps;  // as scrollbackWraps_
+    bool continuesScrollback = false;
+    std::size_t cursorRow = 0, cursorColumn = 0;
+  };
+  MainScreen captureMainScreen() const;
+  void rewrap(MainScreen main, std::size_t newColumns, std::size_t newRows);
+  void writeToVTerm(const std::string& bytes);
   TerminalCell cellFromVTermOpaque(const void* src) const;
   TerminalCell makeBlankCell() const;
   void markRowDirty(int row);
@@ -266,6 +275,7 @@ private:
   };
   void onHyperlink(const std::string& payload);
   void closeHyperlink();
+  void readPendingLinks();
   void vtermCursor(std::uint64_t* lineId, std::size_t* column) const;
   std::deque<Hyperlink> links_;
   Hyperlink openLink_;
@@ -302,6 +312,10 @@ private:
   // While rewrap() rebuilds libvterm's screen: what it pushes is ignored, and what it pops comes from here.
   bool rebuilding_ = false;
   std::vector<std::vector<TerminalCell>> refill_;
+  // What a full-screen program covered, kept until it leaves: libvterm cuts the covered screen when the size changes.
+  MainScreen covered_;
+  bool hasCovered_ = false;
+  bool coveredResized_ = false;
   bool growsIntoScrollback_ = true;
   std::size_t scrollbackLimit_ = 10000;
 

@@ -227,9 +227,11 @@ void TerminalGrid::resize(std::size_t columns, std::size_t rows) {
     return;
   }
   if (growsIntoScrollback_ && !usingAlternateScreen_) {
-    rewrap(newCols, newRows);
+    rewrap(captureMainScreen(), newCols, newRows);
     return;
   }
+  // Under a full-screen program, the main screen's text and the scrollback wait for it to leave (writeToVTerm).
+  const bool keepsCovered = growsIntoScrollback_ && hasCovered_;
   if (newRows < rows_ || newCols < columns_) {
     // Scroll margins don't survive a smaller screen (xterm's don't either). Setting them homes the cursor, so put it
     // back; with no margins the address is absolute, origin mode or not.
@@ -237,7 +239,10 @@ void TerminalGrid::resize(std::size_t columns, std::size_t rows) {
     vterm_state_get_cursorpos(vterm_obtain_state(static_cast<VTerm*>(vt_)), &cursor);
     resetMarginsAndMoveTo(static_cast<VTerm*>(vt_), cursor.row, cursor.col);
   }
+  coveredResized_ = coveredResized_ || keepsCovered;
+  rebuilding_ = keepsCovered;
   vterm_set_size(static_cast<VTerm*>(vt_), static_cast<int>(newRows), static_cast<int>(newCols));
+  rebuilding_ = false;
   columns_ = newCols;
   rows_ = newRows;
   dirtyRows_.assign(rows_, true);
@@ -267,42 +272,54 @@ std::size_t TerminalGrid::wrapWidthOfRow(int row, int continuationRow) const {
   return cell.width == 2 ? static_cast<std::size_t>(columns - 1) : 0;
 }
 
+TerminalGrid::MainScreen TerminalGrid::captureMainScreen() const {
+  VTermState* state = vterm_obtain_state(static_cast<VTerm*>(vt_));
+  MainScreen main;
+  main.rows = screen_;
+  main.wraps.assign(rows_, 0);
+  for (std::size_t r = 0; r < rows_; ++r) {
+    main.rows[r].resize(columns_, makeBlankCell());
+    for (std::size_t c = 0; c < columns_; ++c) {
+      TerminalCell& cell = main.rows[r][c];
+      VTermScreenCell raw;
+      std::memset(&raw, 0, sizeof(raw));
+      VTermPos pos = { static_cast<int>(r), static_cast<int>(c) };
+      vterm_screen_get_cell(static_cast<VTermScreen*>(screenPtr_), pos, &raw);
+      if (raw.chars[0] == 0 && !cell.continuation) cell.text.clear();
+    }
+    if (r + 1 < rows_) main.wraps[r] = wrapWidthOfRow(static_cast<int>(r), static_cast<int>(r + 1));
+  }
+  main.continuesScrollback = vterm_state_get_lineinfo(state, 0)->continuation != 0;
+  VTermPos cursor;
+  vterm_state_get_cursorpos(state, &cursor);
+  main.cursorRow = std::min<std::size_t>(std::max(0, cursor.row), rows_ - 1);
+  main.cursorColumn = std::min<std::size_t>(std::max(0, cursor.col), columns_ - 1);
+  // On text in the last column, it's taken as waiting to wrap (see closeHyperlink): it belongs after that character.
+  if (main.cursorColumn + 1 == columns_ && !main.rows[main.cursorRow][main.cursorColumn].text.empty()) ++main.cursorColumn;
+  return main;
+}
+
 // A new size for the main screen, losing no text: the lines on it are wrapped again at the new width. What no longer
 // fits goes to the scrollback, and comes back when there's room. libvterm's own reflow stays off; it gets the new
 // screen through its scrollback callbacks, as the lines to bring back when an empty one-row screen grows.
 //
 // Lines are numbered here as in findText, from lineBase_.
-void TerminalGrid::rewrap(std::size_t newColumns, std::size_t newRows) {
+void TerminalGrid::rewrap(MainScreen main, std::size_t newColumns, std::size_t newRows) {
   VTerm* vt = static_cast<VTerm*>(vt_);
   VTermState* state = vterm_obtain_state(vt);
-  VTermScreen* vtScreen = static_cast<VTermScreen*>(screenPtr_);
   const TerminalAttributes plain;
-  const std::size_t oldRows = rows_, oldColumns = columns_, held = scrollback_.size();
-
-  // The screen's rows, with "" for a cell nothing was written to (a written space is " ").
-  std::vector<std::vector<TerminalCell>> rows = screen_;
-  std::vector<std::size_t> wraps(oldRows, 0);
-  std::size_t used = 0;
-  for (std::size_t r = 0; r < oldRows; ++r) {
-    rows[r].resize(oldColumns, makeBlankCell());
-    for (std::size_t c = 0; c < oldColumns; ++c) {
-      TerminalCell& cell = rows[r][c];
-      VTermScreenCell raw;
-      std::memset(&raw, 0, sizeof(raw));
-      VTermPos pos = { static_cast<int>(r), static_cast<int>(c) };
-      vterm_screen_get_cell(vtScreen, pos, &raw);
-      if (raw.chars[0] == 0 && !cell.continuation) cell.text.clear();
-      if (!cell.text.empty() || cell.attributes != plain) used = r + 1;
+  const std::size_t oldRows = main.rows.size(), held = scrollback_.size();
+  const std::vector<std::size_t>& wraps = main.wraps;
+  const std::size_t cursorRow = main.cursorRow;
+  std::size_t cursorColumn = main.cursorColumn;
+  screen_ = main.rows;  // what links are checked against
+  const std::vector<std::vector<TerminalCell>>& rows = main.rows;
+  std::size_t used = cursorRow + 1;
+  for (std::size_t r = used; r < oldRows; ++r) {
+    for (const TerminalCell& cell : rows[r]) {
+      if (cell.continuation || !cell.text.empty() || cell.attributes != plain) used = r + 1;
     }
-    if (r + 1 < oldRows) wraps[r] = wrapWidthOfRow(static_cast<int>(r), static_cast<int>(r + 1));
   }
-  VTermPos cursor;
-  vterm_state_get_cursorpos(state, &cursor);
-  const std::size_t cursorRow = std::min<std::size_t>(std::max(0, cursor.row), oldRows - 1);
-  std::size_t cursorColumn = std::min<std::size_t>(std::max(0, cursor.col), oldColumns - 1);
-  // On text in the last column, it's taken as waiting to wrap (see closeHyperlink): it belongs after that character.
-  if (cursorColumn + 1 == oldColumns && !rows[cursorRow][cursorColumn].text.empty()) ++cursorColumn;
-  used = std::max(used, cursorRow + 1);
 
   struct Line {
     std::size_t first = 0;             // its first row's number, before
@@ -354,7 +371,7 @@ void TerminalGrid::rewrap(std::size_t newColumns, std::size_t newRows) {
 
   // The first line may start in the scrollback.
   std::size_t first = held;
-  if (held > 0 && scrollbackWraps_[held - 1] != 0 && vterm_state_get_lineinfo(state, 0)->continuation) {
+  if (held > 0 && scrollbackWraps_[held - 1] != 0 && main.continuesScrollback) {
     --first;
     while (first > 0 && scrollbackWraps_[first - 1] != 0) --first;
   }
@@ -452,10 +469,12 @@ void TerminalGrid::rewrap(std::size_t newColumns, std::size_t newRows) {
   // An empty row below the screen, then only that row, then the new screen above it, then without it.
   rebuilding_ = true;
   std::vector<std::vector<TerminalCell>> screen;
-  screen.swap(refill_);
-  vterm_set_size(vt, static_cast<int>(oldRows + 1), static_cast<int>(oldColumns));
-  resetMarginsAndMoveTo(vt, static_cast<int>(oldRows), 0);
-  vterm_set_size(vt, 1, static_cast<int>(oldColumns));
+  screen.swap(refill_);  // nothing to bring back until the old screen is gone
+  int vtRows = 0, vtColumns = 0;
+  vterm_get_size(vt, &vtRows, &vtColumns);
+  vterm_set_size(vt, vtRows + 1, vtColumns);
+  resetMarginsAndMoveTo(vt, vtRows, 0);
+  vterm_set_size(vt, 1, vtColumns);
   // The width first: growing both ways at once, libvterm takes only the old width of each line it brings back.
   vterm_set_size(vt, 1, static_cast<int>(newColumns));
   refill_.swap(screen);
@@ -738,16 +757,11 @@ void TerminalGrid::ingest(const char* bytes, std::size_t length) {
     partialCharacter_.clear();
   }
   partialCharacter_ = makeValidUTF8(rewritten);
-  vterm_input_write(static_cast<VTerm*>(vt_), rewritten.data(), rewritten.size());
+  writeToVTerm(rewritten);
   vterm_screen_flush_damage(static_cast<VTermScreen*>(screenPtr_));
   syncCursor();
   rebuildDirtyVisibleCells();
-  // Links closed in this write keep the text they cover, now that the screen holds it.
-  for (std::size_t i = links_.size(); i-- > 0 && links_[i].pending;) {
-    Hyperlink& link = links_[i];
-    link.text = textBetween(link.fromId, link.fromColumn, link.toId, link.toColumn);
-    link.pending = false;
-  }
+  readPendingLinks();
   // Commands that finished in this write, now that the screen's text is up to date.
   if (!finishedPending_.empty()) {
     std::vector<ShellMark> finished;
@@ -762,6 +776,58 @@ void TerminalGrid::ingest(const char* bytes, std::size_t length) {
         }
       }
     }
+  }
+}
+
+// Links closed in this write keep the text they cover, now that the screen holds it.
+void TerminalGrid::readPendingLinks() {
+  for (std::size_t i = links_.size(); i-- > 0 && links_[i].pending;) {
+    Hyperlink& link = links_[i];
+    link.text = textBetween(link.fromId, link.fromColumn, link.toId, link.toColumn);
+    link.pending = false;
+  }
+}
+
+// Writes input, stopping at each switch to or from the alternate screen: to keep the main screen's text before a
+// full-screen program covers it, and to wrap it at the new width if the size changed by the time the program leaves.
+void TerminalGrid::writeToVTerm(const std::string& bytes) {
+  VTerm* vt = static_cast<VTerm*>(vt_);
+  std::size_t written = 0;
+  auto writeTo = [&](std::size_t end) {
+    if (end > written) vterm_input_write(vt, bytes.data() + written, end - written);
+    written = end;
+  };
+  for (std::size_t at = 0; growsIntoScrollback_ && (at = bytes.find("\033[?", at)) != std::string::npos;) {
+    std::size_t end = bytes.find_first_not_of("0123456789;", at + 3);
+    if (end == std::string::npos) break;
+    const std::string modes = bytes.substr(at + 3, end - at - 3);
+    const std::size_t start = at;
+    at = end;
+    if ((bytes[end] != 'h' && bytes[end] != 'l') || (modes.find("47") == std::string::npos && modes.find("1049") == std::string::npos)) {
+      continue;
+    }
+    const bool before = usingAlternateScreen_;
+    if (!before) {
+      writeTo(start);
+      vterm_screen_flush_damage(static_cast<VTermScreen*>(screenPtr_));
+      rebuildVisibleCells();
+      readPendingLinks();
+      covered_ = captureMainScreen();
+    }
+    writeTo(end + 1);
+    if (!before && usingAlternateScreen_) {
+      hasCovered_ = true;
+      coveredResized_ = false;
+    } else if (before && !usingAlternateScreen_ && hasCovered_) {
+      hasCovered_ = false;
+      if (coveredResized_) rewrap(std::move(covered_), columns_, rows_);
+    }
+    if (!hasCovered_) covered_ = MainScreen();
+  }
+  writeTo(bytes.size());
+  if (hasCovered_ && !usingAlternateScreen_) {  // left some other way (a reset, which clears the screen)
+    hasCovered_ = false;
+    covered_ = MainScreen();
   }
 }
 

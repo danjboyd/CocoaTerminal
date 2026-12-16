@@ -496,6 +496,28 @@ int main() {
                grid.hyperlinkAt(2, 3).empty() && grid.hyperlinkAt(2, 12).empty(), "a link moves with its text");
     expect(grid.promptLines() == std::vector<std::size_t>({0, 3}), "prompts move with their lines");
   }
+  for (bool sameWrite : {false, true}) {
+    // The main screen under a full-screen program comes back whole, however the size changed meanwhile.
+    cot::TerminalGrid grid(30, 4);
+    std::string text = "one\r\ntwo\r\n\033]8;;http://x.org/\007a link\033]8;;\007 in a line of shell text\r\nlast\r\n$ vi";
+    const std::string enter = "\033[?1049h\033[HFULL SCREEN", leave = "\033[?1049l\r\n$ ";
+    if (sameWrite) text += enter;
+    grid.ingest(text.data(), text.size());
+    if (!sameWrite) grid.ingest(enter.data(), enter.size());
+    const std::size_t held = grid.scrollbackLineCount();
+    grid.resize(10, 3);
+    expectLine(grid, 0, "FULL SCREE");
+    grid.resize(6, 8);
+    expect(grid.scrollbackLineCount() == held, "the scrollback waits too");
+    grid.resize(40, 6);
+    grid.ingest(leave.data(), leave.size());
+    expectLine(grid, 2, "a link in a line of shell text" + std::string(10, ' '));
+    expectLine(grid, 3, "last" + std::string(36, ' '));
+    expectLine(grid, 4, "$ vi" + std::string(36, ' '));
+    expectLine(grid, 5, "$ " + std::string(38, ' '));
+    expect(grid.cursorRow() == 5 && grid.cursorColumn() == 2, "the cursor is back after the command");
+    expect(grid.hyperlinkAt(2, 0) == "http://x.org/", "a link under the program still works");
+  }
   {
     // A full scrollback keeps its limit.
     cot::TerminalGrid grid(20, 3);
@@ -519,7 +541,13 @@ int main() {
     std::vector<std::string> wrote;
     for (int step = 0; step < 30; step++) {
       if (pick(0, 2) == 0) {
+        // Sometimes with a full-screen program open, for one size or two.
+        const bool covered = pick(0, 2) == 0;
+        const std::string enter = "\033[?1049h\033[2J\033[HFULL\r\nSCREEN", leave = "\033[?1049l";
+        if (covered) grid.ingest(enter.data(), enter.size());
+        if (covered && pick(0, 1) == 0) grid.resize(pick(3, 60), pick(2, 14));
         grid.resize(pick(3, 60), pick(2, 14));
+        if (covered) grid.ingest(leave.data(), leave.size());
         continue;
       }
       std::string line;

@@ -43,9 +43,120 @@ std::size_t dirtyCount(const std::vector<bool> &dirty) {
   return count;
 }
 
+// A saved cursor (ESC 7, ESC 8) stays with its text when a resize moves that.
+void write(cot::TerminalGrid &grid, const std::string &bytes) {
+  grid.ingest(bytes.data(), bytes.size());
+}
+
+void expectCursor(const cot::TerminalGrid &grid, std::size_t row, std::size_t column, const std::string &when) {
+  if (grid.cursorRow() != row || grid.cursorColumn() != column) {
+    std::cerr << when << ": expected the cursor at " << row << "," << column << " but it's at " << grid.cursorRow() << ","
+              << grid.cursorColumn() << "\n";
+    std::exit(1);
+  }
+}
+
+void testSavedCursor() {
+  const std::string save = "\033" "7", restore = "\033" "8", longLine(75, 'x');
+  const std::string prompt = longLine + "\r\nafter\r\n> ";
+  {
+    cot::TerminalGrid grid(80, 14);
+    write(grid, prompt + save);
+    grid.resize(40, 14);
+    write(grid, restore);
+    expectCursor(grid, 3, 2, "saved below a line that wraps");
+    write(grid, "#");
+    expect(grid.visibleLines()[2].compare(0, 6, "after ") == 0, "what follows ESC 8 shouldn't overwrite older text");
+    expect(grid.visibleLines()[3].compare(0, 3, "> #") == 0, "what follows ESC 8 belongs where the cursor was saved");
+    grid.resize(80, 14);
+    write(grid, restore);
+    expectCursor(grid, 2, 2, "width restored");
+  }
+  {
+    cot::TerminalGrid grid(80, 14);
+    write(grid, prompt + "\033[1;61H" + save + "\033[3;3H");
+    grid.resize(40, 14);
+    expectCursor(grid, 3, 2, "the live cursor");
+    write(grid, restore);
+    expectCursor(grid, 1, 20, "saved inside the line that wraps");
+  }
+  {
+    // The bytes of both sequences arriving apart, and the resize between them.
+    cot::TerminalGrid grid(80, 14);
+    write(grid, prompt + "\033");
+    write(grid, "7");
+    grid.resize(40, 14);
+    write(grid, "\033");
+    write(grid, "8");
+    expectCursor(grid, 3, 2, "split writes");
+    // "ESC 7" in a title isn't a save.
+    write(grid, "\033[1;1H\033]0;a7b8\007");
+    grid.resize(80, 14);
+    write(grid, restore);
+    expectCursor(grid, 2, 2, "a 7 in a title");
+  }
+  {
+    // Saved with origin mode on, inside scroll margins.
+    cot::TerminalGrid grid(80, 14);
+    write(grid, prompt + "\033[2;10r\033[?6h\033[2;3H" + save + "\033[1;1H");
+    grid.resize(40, 14);
+    write(grid, restore);
+    expectCursor(grid, 3, 2, "origin mode");
+  }
+  {
+    // A shorter screen sends the line to the scrollback; the cursor goes to the top until it's back.
+    cot::TerminalGrid grid(20, 6);
+    write(grid, "a\r\nb\r\nc\r\nd\r\ne\r\nf\033[2;2H" + save + "\033[6;2H");
+    grid.resize(20, 3);
+    write(grid, restore);
+    expectCursor(grid, 0, 1, "saved line off the screen");
+    write(grid, "\033[3;2H");
+    grid.resize(20, 6);
+    write(grid, restore);
+    expectCursor(grid, 1, 1, "saved line back on the screen");
+  }
+  {
+    // Never saved: ESC 8 goes to the top left, whatever lines come back.
+    cot::TerminalGrid grid(20, 3);
+    write(grid, "a\r\nb\r\nc\r\nd\r\ne");
+    grid.resize(20, 5);
+    write(grid, restore);
+    expectCursor(grid, 0, 0, "never saved");
+  }
+  {
+    // A full-screen program: mode 1049 saves the cursor on the way in.
+    cot::TerminalGrid grid(80, 14);
+    write(grid, prompt + "\033[?1049h\033[5;5Hfull" + save);
+    grid.resize(40, 10);
+    write(grid, "\033[?1049l");
+    expectCursor(grid, 3, 2, "back from a full-screen program");
+    write(grid, "\033[1;1H" + restore);
+    expectCursor(grid, 3, 2, "ESC 8 after a full-screen program");
+  }
+  {
+    // The colours and cursor style saved with it come back, and the live ones aren't touched by the resize.
+    cot::TerminalGrid grid(80, 14);
+    write(grid, prompt + "\033[0;1;31m\033[4 q" + save + "\033[0;3;4;38;5;200;48;2;1;2;3m\033[6 q\033[?25l");
+    grid.resize(40, 14);
+    expect(!grid.cursorVisible(), "a resize shouldn't show a hidden cursor");
+    expect(grid.cursorShape() == cot::TerminalCursorShape::Bar, "a resize shouldn't change the cursor's shape");
+    write(grid, "L");
+    const cot::TerminalAttributes live = grid.visibleCells()[3][2].attributes;
+    expect(live.italic && live.underline && !live.bold && live.foreground.red == 255 && live.foreground.blue == 215, "live text style after a resize");
+    expect(live.background.kind == cot::TerminalColor::Kind::RGB && live.background.red == 1 &&
+               live.background.green == 2 && live.background.blue == 3, "live background after a resize");
+    write(grid, restore + "S");
+    const cot::TerminalAttributes saved = grid.visibleCells()[3][2].attributes;
+    expect(saved.bold && !saved.italic && !saved.underline && saved.foreground.index == 1 &&
+               saved.background.kind == cot::TerminalColor::Kind::Default, "the saved text style after a resize");
+    expect(grid.cursorVisible() && grid.cursorShape() == cot::TerminalCursorShape::Underline, "the saved cursor style");
+  }
+}
+
 } // namespace
 
 int main() {
+  testSavedCursor();
   cot::TerminalGrid grid(8, 3);
 
   const char *hello = "hello";

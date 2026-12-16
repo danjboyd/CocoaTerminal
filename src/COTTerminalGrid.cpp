@@ -251,6 +251,76 @@ void TerminalGrid::resize(std::size_t columns, std::size_t rows) {
   rebuildVisibleCells();
 }
 
+// The SGR sequence for the colours and attributes libvterm is writing with.
+std::string TerminalGrid::penAsSGR() const {
+  VTermState* state = vterm_obtain_state(static_cast<VTerm*>(vt_));
+  VTermValue value;
+  std::string sgr = "\033[0";
+  const std::pair<VTermAttr, const char*> flags[] = {
+    { VTERM_ATTR_BOLD, ";1" },    { VTERM_ATTR_ITALIC, ";3" },  { VTERM_ATTR_BLINK, ";5" },
+    { VTERM_ATTR_REVERSE, ";7" }, { VTERM_ATTR_CONCEAL, ";8" }, { VTERM_ATTR_STRIKE, ";9" },
+  };
+  for (const auto& flag : flags) {
+    if (vterm_state_get_penattr(state, flag.first, &value) && value.boolean) sgr += flag.second;
+  }
+  if (vterm_state_get_penattr(state, VTERM_ATTR_UNDERLINE, &value) && value.number) {
+    sgr += ";4:" + std::to_string(value.number);
+  }
+  if (vterm_state_get_penattr(state, VTERM_ATTR_FONT, &value) && value.number) sgr += ";" + std::to_string(10 + value.number);
+  if (vterm_state_get_penattr(state, VTERM_ATTR_BASELINE, &value) && value.number) {
+    sgr += value.number == VTERM_BASELINE_RAISE ? ";73" : ";74";
+  }
+  auto color = [&](const char* code, bool isDefault) {
+    if (isDefault) return;
+    const VTermColor& c = value.color;
+    sgr += code;
+    if (VTERM_COLOR_IS_INDEXED(&c)) {
+      sgr += ";5;" + std::to_string(c.indexed.idx);
+    } else {
+      sgr += ";2;" + std::to_string(c.rgb.red) + ";" + std::to_string(c.rgb.green) + ";" + std::to_string(c.rgb.blue);
+    }
+  };
+  if (vterm_state_get_penattr(state, VTERM_ATTR_FOREGROUND, &value)) {
+    color(";38", VTERM_COLOR_IS_DEFAULT_FG(&value.color));
+  }
+  if (vterm_state_get_penattr(state, VTERM_ATTR_BACKGROUND, &value)) {
+    color(";48", VTERM_COLOR_IS_DEFAULT_BG(&value.color));
+  }
+  return sgr + "m";
+}
+
+// libvterm keeps the saved cursor (ESC 7) to itself, with the colours and cursor style saved along with it. These two
+// reach it the way a program does, then put the live colours and style back. The first leaves the cursor moved.
+void TerminalGrid::loadSavedCursor(int* row, int* column) {
+  storeSavedCursor(-1, -1, -1, -1);
+  VTermPos saved;
+  vterm_state_get_cursorpos(vterm_obtain_state(static_cast<VTerm*>(vt_)), &saved);
+  *row = saved.row;
+  *column = saved.col;
+}
+
+void TerminalGrid::storeSavedCursor(int row, int column, int liveRow, int liveColumn) {
+  VTerm* vt = static_cast<VTerm*>(vt_);
+  VTermState* state = vterm_obtain_state(vt);
+  auto send = [&](const std::string& bytes) { vterm_input_write(vt, bytes.data(), bytes.size()); };
+  auto moveTo = [&](int r, int c) { send("\033[" + std::to_string(r + 1) + ";" + std::to_string(c + 1) + "H"); };
+  const std::string pen = penAsSGR();
+  VTermValue visible, blinks, shape;
+  visible.boolean = cursorVisible_;
+  blinks.boolean = cursorBlinks_;
+  shape.number = static_cast<int>(cursorShape_);
+  send("\x18\033" "8");  // CAN: out of a sequence the last write ended inside
+  if (row >= 0) {
+    moveTo(row, column);
+    send("\033" "7");
+  }
+  send(pen);
+  vterm_state_set_termprop(state, VTERM_PROP_CURSORVISIBLE, &visible);
+  vterm_state_set_termprop(state, VTERM_PROP_CURSORBLINK, &blinks);
+  vterm_state_set_termprop(state, VTERM_PROP_CURSORSHAPE, &shape);
+  if (liveRow >= 0) moveTo(liveRow, liveColumn);
+}
+
 // How many cells of a screen row the row below continues, or 0 if it doesn't: libvterm's flag for the row below (at
 // continuationRow), and text up to the right margin. A double-width character that didn't fit leaves the last cell blank.
 std::size_t TerminalGrid::wrapWidthOfRow(int row, int continuationRow) const {
@@ -426,6 +496,22 @@ void TerminalGrid::rewrap(MainScreen main, std::size_t newColumns, std::size_t n
   };
   std::uint64_t cursorId = lineBase_ + held + cursorRow;
   moved(cursorId, cursorColumn, false);
+  // The saved cursor (ESC 7) goes with the text too. Never saved looks the same as saved at the top left: that stays,
+  // unless it was an earlier resize that put it there.
+  int savedRow = 0, savedColumn = 0;
+  loadSavedCursor(&savedRow, &savedColumn);
+  const bool movedBefore = movedSave_.known && savedRow == movedSave_.row && savedColumn == movedSave_.column;
+  const bool movesSaved = savedRow > 0 || savedColumn > 0 || movedBefore || main.savedIsCursor;
+  std::uint64_t savedId = lineBase_ + held + std::min<std::size_t>(std::max(0, savedRow), oldRows - 1);
+  std::size_t savedAt = static_cast<std::size_t>(std::max(0, savedColumn));
+  if (main.savedIsCursor) {
+    savedId = lineBase_ + held + cursorRow;
+    savedAt = main.cursorColumn;
+  } else if (movedBefore && movedSave_.lineId < lineBase_ + held) {
+    savedId = movedSave_.lineId;
+    savedAt = movedSave_.lineColumn;
+  }
+  moved(savedId, savedAt, false);
   std::uint64_t topId = lineBase_ + held - viewportOffset_;
   std::size_t topColumn = 0;
   const bool scrolledBack = viewportOffset_ > 0;
@@ -484,6 +570,16 @@ void TerminalGrid::rewrap(MainScreen main, std::size_t newColumns, std::size_t n
   int newCursorRow = cursorId > screenId ? static_cast<int>(std::min<std::uint64_t>(cursorId - screenId, newRows - 1)) : 0;
   resetMarginsAndMoveTo(vt, newCursorRow, static_cast<int>(std::min(cursorColumn, newColumns - 1)));
   vterm_set_size(vt, static_cast<int>(newRows), static_cast<int>(newColumns));
+  movedSave_.known = movesSaved;
+  if (movesSaved) {
+    savedRow = savedId > screenId ? static_cast<int>(std::min<std::uint64_t>(savedId - screenId, newRows - 1)) : 0;
+    savedColumn = static_cast<int>(std::min(savedAt, newColumns - 1));
+    storeSavedCursor(savedRow, savedColumn, newCursorRow, static_cast<int>(std::min(cursorColumn, newColumns - 1)));
+    movedSave_.lineId = savedId;
+    movedSave_.lineColumn = savedAt;
+    movedSave_.row = savedRow;
+    movedSave_.column = savedColumn;
+  }
   rebuilding_ = false;
   // libvterm has no call to set a row's flag, only this pointer into its own (writable) array.
   for (std::size_t r = 0; r < newRows; ++r) {
@@ -813,6 +909,7 @@ void TerminalGrid::writeToVTerm(const std::string& bytes) {
       rebuildVisibleCells();
       readPendingLinks();
       covered_ = captureMainScreen();
+      covered_.savedIsCursor = modes.find("1049") != std::string::npos;
     }
     writeTo(end + 1);
     if (!before && usingAlternateScreen_) {
@@ -1424,6 +1521,9 @@ int TerminalGrid::onSetTermProp(int propRaw, const void* valPtr) {
   switch (prop) {
   case VTERM_PROP_CURSORVISIBLE:
     cursorVisible_ = val->boolean != 0;
+    break;
+  case VTERM_PROP_CURSORBLINK:
+    cursorBlinks_ = val->boolean != 0;
     break;
   case VTERM_PROP_ALTSCREEN:
     usingAlternateScreen_ = val->boolean != 0;

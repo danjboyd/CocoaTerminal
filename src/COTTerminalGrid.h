@@ -221,8 +221,12 @@ private:
     std::vector<std::size_t> wraps;  // as scrollbackWraps_
     bool continuesScrollback = false;
     std::size_t cursorRow = 0, cursorColumn = 0;
+    bool savedIsCursor = false;  // covered by mode 1049, which saves the cursor on the way
   };
   MainScreen captureMainScreen() const;
+  std::string penAsSGR() const;
+  void loadSavedCursor(int* row, int* column);
+  void storeSavedCursor(int row, int column, int liveRow, int liveColumn);
   void rewrap(MainScreen main, std::size_t newColumns, std::size_t newRows);
   void writeToVTerm(const std::string& bytes);
   TerminalCell cellFromVTermOpaque(const void* src) const;
@@ -292,6 +296,7 @@ private:
   std::size_t cursorCol_ = 0;
   std::size_t cursorRow_ = 0;
   bool cursorVisible_ = true;
+  bool cursorBlinks_ = true;
   TerminalCursorShape cursorShape_ = TerminalCursorShape::Block;
   bool usingAlternateScreen_ = false;
   bool hasUsedAlternateScreen_ = false;
@@ -317,6 +322,14 @@ private:
   bool hasCovered_ = false;
   bool coveredResized_ = false;
   bool growsIntoScrollback_ = true;
+  // Where the last resize put the saved cursor (ESC 7): its place in the text, which may be in the scrollback, and the
+  // place on the screen libvterm has for it.
+  struct {
+    bool known = false;
+    std::uint64_t lineId = 0;
+    std::size_t lineColumn = 0;
+    int row = 0, column = 0;
+  } movedSave_;
   std::size_t scrollbackLimit_ = 10000;
 
   std::size_t viewportOffset_ = 0;

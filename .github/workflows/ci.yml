@@ -59,8 +59,8 @@ jobs:
           find "$PREFIX" -name '*.pc'
           export CPATH="$PREFIX/include" LIBRARY_PATH="$PREFIX/lib"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOCOATERMINAL_GL_RENDERER=ON \
-            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-            -DCMAKE_OBJC_COMPILER=clang -DCMAKE_OBJCXX_COMPILER=clang++
+            -DCMAKE_C_COMPILER=/usr/bin/clang -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
+            -DCMAKE_OBJC_COMPILER=/usr/bin/clang -DCMAKE_OBJCXX_COMPILER=/usr/bin/clang++
           cmake --build build
 
       - name: Test
@@ -93,8 +93,12 @@ jobs:
           msystem: CLANG64
           update: true
           pacboy: >-
-            clang:p cmake:p ninja:p pkgconf:p libvterm:p freetype:p fontconfig:p libdispatch:p
+            clang:p cmake:p ninja:p pkgconf:p libvterm:p freetype:p fontconfig:p
             gnustep-make:p gnustep-base:p gnustep-gui:p gnustep-back:p
+
+      # Its blocks runtime and libobjc2 both install Block.h, which pacman refuses without --overwrite.
+      - name: libdispatch
+        run: pacman -S --noconfirm --needed --overwrite '/clang64/include/Block*.h' mingw-w64-clang-x86_64-libdispatch
 
       - name: Build
         run: |

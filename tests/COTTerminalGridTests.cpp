@@ -460,5 +460,15 @@ int main() {
     expect(grid.scrollbackLineCount() == held && grid.cursorRow() == 3, "and back as it was");
   }
 
+  {
+    // A double-width character that scrolls off the screen is the same two cells in the scrollback.
+    cot::TerminalGrid grid(10, 2);
+    const std::string text = "a\344\270\255b\r\n1\r\n2";
+    grid.ingest(text.data(), text.size());
+    const auto &line = grid.scrollbackLine(0);
+    expect(line.size() == 4 && line[1].width == 2 && line[2].continuation && line[2].text == " " && line[3].text == "b",
+           "a double-width character in the scrollback");
+  }
+
   return 0;
 }

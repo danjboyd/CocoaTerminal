@@ -1164,6 +1164,12 @@ int TerminalGrid::onScrollbackPush(int cols, const void* cellsPtr) {
   line.reserve(static_cast<std::size_t>(cols));
   for (int c = 0; c < cols; ++c) {
     line.push_back(cellFromVTermOpaque(&cells[c]));
+    if (cells[c].chars[0] == static_cast<uint32_t>(-1)) {  // the second half of a double-width character
+      TerminalCell& half = line.back();
+      half.text = " ";
+      half.width = 0;
+      half.continuation = true;
+    }
   }
   // Kept without its trailing plain blanks (a cell is about 90 bytes, and most lines are short): whatever reads a
   // scrollback line takes the cells past its end as blank. A blank with a colour or another attribute stays.

@@ -57,6 +57,66 @@ void expectCursor(const cot::TerminalGrid &grid, std::size_t row, std::size_t co
   }
 }
 
+// CSI s and CSI u save and restore the cursor as ESC 7 and ESC 8 do, unless mode ?69 gives CSI s to the side margins.
+void testSavedCursorCSI() {
+  const std::string there = "\033[5;9H", away = "\033[10;20H", sides = "\033[?69h";
+  struct Case { std::string save, restore; const char *what; };
+  for (const Case &pair : {Case{"\033[s", "\033[u", "CSI s, CSI u"}, Case{"\033" "7", "\033[u", "ESC 7, CSI u"},
+                           Case{"\033[s", "\033" "8", "CSI s, ESC 8"}}) {
+    for (bool split : {false, true}) {
+      cot::TerminalGrid grid(40, 14);
+      const std::string text = there + pair.save;
+      for (std::size_t i = 0; i < text.size(); i += split ? 1 : text.size()) write(grid, split ? text.substr(i, 1) : text);
+      expectCursor(grid, 4, 8, std::string(pair.what) + ": saving doesn't move it");
+      const std::string back = away + pair.restore;
+      for (std::size_t i = 0; i < back.size(); i += split ? 1 : back.size()) write(grid, split ? back.substr(i, 1) : back);
+      expectCursor(grid, 4, 8, pair.what);
+      write(grid, "x");
+      expect(grid.visibleLines()[4][8] == 'x', "text after it is where the cursor was");
+    }
+  }
+  {
+    cot::TerminalGrid grid(80, 14);
+    write(grid, std::string(75, 'x') + "\r\nafter\r\n> \033[s");
+    grid.resize(40, 14);
+    write(grid, "\033[u");
+    expectCursor(grid, 3, 2, "CSI s goes with its text on a resize");
+  }
+  {
+    // With parameters, and no such mode, it's nothing. A private CSI s or u (modes, keyboard) is something else.
+    cot::TerminalGrid grid(40, 14);
+    write(grid, there + "\033[s" + away + "\033[5;20s\033[?1s\033[?u\033[>1u\033[<u\033[97;5u");
+    expectCursor(grid, 9, 19, "none of these move the cursor");
+    write(grid, "\033[1;1H" + std::string(41, 'y') + "\033[u");
+    expect(grid.visibleLines()[0] == std::string(40, 'y') && grid.visibleLines()[1][0] == 'y', "or set margins");
+    expectCursor(grid, 4, 8, "or save it");
+  }
+  // In the mode CSI s sets the side margins, which moves the cursor home; CSI u still restores it.
+  for (const std::string &on : {sides, std::string("\033[?7;69h")}) {
+    cot::TerminalGrid grid(40, 14);
+    write(grid, on + there + "\033" "7" + "\033[5;20s");
+    expectCursor(grid, 0, 0, "margins set");
+    write(grid, "\033[u");
+    expectCursor(grid, 4, 8, "CSI u in the mode");
+    write(grid, "\033[2;1H" + std::string(40, 'z') + "\033[S");
+    expect(grid.visibleLines()[0] == std::string(4, ' ') + std::string(16, 'z') + std::string(20, ' '),
+           "only what's between the margins scrolls");
+  }
+  // And whatever ends the mode gives it back.
+  for (const char *end : {"\033[?69l", "\033c", "\033[!p"}) {
+    cot::TerminalGrid grid(40, 14);
+    write(grid, sides + end + there + "\033[s" + away + "\033[u");
+    expectCursor(grid, 4, 8, "after the mode ended");
+  }
+  for (bool fullScreen : {false, true}) {
+    cot::TerminalGrid grid(40, 14);
+    write(grid, (fullScreen ? "\033[?1049h" : "") + sides);
+    grid.resize(30, 14);
+    write(grid, there + "\033[s" + away + "\033[u");
+    expectCursor(grid, 4, 8, "a smaller screen ends the mode");
+  }
+}
+
 void testSavedCursor() {
   const std::string save = "\033" "7", restore = "\033" "8", longLine(75, 'x');
   const std::string prompt = longLine + "\r\nafter\r\n> ";
@@ -158,6 +218,7 @@ void testSavedCursor() {
 
 int main() {
   testSavedCursor();
+  testSavedCursorCSI();
   cot::TerminalGrid grid(8, 3);
 
   const char *hello = "hello";

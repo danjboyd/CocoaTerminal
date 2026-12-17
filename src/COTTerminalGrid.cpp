@@ -238,6 +238,7 @@ void TerminalGrid::resize(std::size_t columns, std::size_t rows) {
     VTermPos cursor;
     vterm_state_get_cursorpos(vterm_obtain_state(static_cast<VTerm*>(vt_)), &cursor);
     resetMarginsAndMoveTo(static_cast<VTerm*>(vt_), cursor.row, cursor.col);
+    faint_.sideMargins = false;
   }
   coveredResized_ = coveredResized_ || keepsCovered;
   rebuilding_ = keepsCovered;
@@ -568,6 +569,7 @@ void TerminalGrid::rewrap(MainScreen main, std::size_t newColumns, std::size_t n
   vterm_get_size(vt, &vtRows, &vtColumns);
   vterm_set_size(vt, vtRows + 1, vtColumns);
   resetMarginsAndMoveTo(vt, vtRows, 0);
+  faint_.sideMargins = false;
   vterm_set_size(vt, 1, vtColumns);
   // The width first: growing both ways at once, libvterm takes only the old width of each line it brings back.
   vterm_set_size(vt, 1, static_cast<int>(newColumns));
@@ -729,6 +731,11 @@ static void appendSGR(std::string& out, const std::string& parameters) {
   if (count > 0) out += "\x1b[" + current + "m";
 }
 
+// DECRC, then a CSI that does nothing (a private mode there isn't).
+static void appendRestoreCursor(std::string& out) {
+  out += "\x1b" "8\x1b[?99999l";
+}
+
 void FaintRewriter::finishCSI(std::string& out, char final) {
   std::size_t leader = pending_.find_first_not_of("<=>?");
   if (leader == std::string::npos) leader = pending_.size();
@@ -749,6 +756,20 @@ void FaintRewriter::finishCSI(std::string& out, char final) {
     if (repeatable_ != 0) out.append(std::min(count, maximumRepeat), repeatable_);
     return;
   }
+  // As xterm: without the mode CSI s saves the cursor, where ESC 7 does, and with parameters it's nothing.
+  if (final == 's' && plain && !sideMargins) {
+    if (pending_.empty()) out += "\x1b" "7";
+    return;
+  }
+  if (final == 'u' && pending_.empty()) {
+    appendRestoreCursor(out);
+    return;
+  }
+  if ((final == 'h' || final == 'l') && leader == 1 && pending_[0] == '?' && end == pending_.size()) {
+    const std::string modes = ";" + firstParameters(parameters) + ";";
+    if (modes.find(";69;") != std::string::npos) sideMargins = final == 'h';
+  }
+  if (final == 'p' && pending_ == "!") sideMargins = false;
   out += "\x1b[" + pending_.substr(0, std::min<std::size_t>(leader, 4)) + firstParameters(parameters) +
          pending_.substr(end, 4) + final;
 }
@@ -789,13 +810,14 @@ std::string FaintRewriter::rewrite(const char* bytes, std::size_t length) {
       state_ = State::Csi;
     } else {
       // Not the double-size lines (ESC # 3 to 6), which the view doesn't draw.
-      if (!(pending_ == "#" && c >= '3' && c <= '6')) {
+      if (c == '8' && pending_.empty()) {
+        appendRestoreCursor(out);
+      } else if (!(pending_ == "#" && c >= '3' && c <= '6')) {
         out += '\x1b';
         out += pending_;
         out += static_cast<char>(c);
       }
-      // DECRC, then a CSI that does nothing (a private mode there isn't).
-      if (c == '8' && pending_.empty()) out += "\x1b[?99999l";
+      if (c == 'c' && pending_.empty()) sideMargins = false;
       repeatable_ = 0;
       state_ = State::Ground;
     }

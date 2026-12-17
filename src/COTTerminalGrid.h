@@ -55,12 +55,14 @@ enum class TerminalCursorShape {
 // sub-parameters (38/48/58;5;n and ;2;r;g;b, and any colon form) pass untouched, and a sequence split across writes
 // is held until it's whole.
 //
-// It also passes on only whole, well-formed control sequences.
+// It also passes on only whole, well-formed control sequences. And CSI s and CSI u, which save and restore the cursor,
+// become ESC 7 and ESC 8. libvterm would set the side margins with any CSI s; that's only right in mode ?69.
 class FaintRewriter {
 public:
   std::string rewrite(const char* bytes, std::size_t length);
   static std::string rewriteParameters(const std::string& parameters);
   std::size_t maximumRepeat = 80;  // the most REP writes: a row
+  bool sideMargins = false;        // mode ?69 (DECLRMM): CSI s sets the left and right margins
 private:
   enum class State { Ground, Escape, Csi } state_ = State::Ground;
   std::string pending_;

@@ -91,8 +91,8 @@ public:
   TerminalGrid& operator=(const TerminalGrid&) = delete;
 
   void setScrollbackLimit(std::size_t limit);
-  // Whether the grid keeps the text itself when the size changes (it does by default): long lines are wrapped again at
-  // the new width, and a taller screen takes lines back from the scrollback. Off for a console that does it (ConPTY).
+  // Whether a taller or wider screen takes lines back from the scrollback (it does by default). Off for a console that
+  // redraws the screen itself when the size changes (ConPTY). Long lines on the screen are wrapped again either way.
   void setGrowsIntoScrollback(bool grows) { growsIntoScrollback_ = grows; }
   void setOutputCallback(OutputCallback callback);
   void setTitleCallback(TitleCallback callback);

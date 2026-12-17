@@ -226,12 +226,12 @@ void TerminalGrid::resize(std::size_t columns, std::size_t rows) {
   if (newCols == columns_ && newRows == rows_) {
     return;
   }
-  if (growsIntoScrollback_ && !usingAlternateScreen_) {
+  if (!usingAlternateScreen_) {
     rewrap(captureMainScreen(), newCols, newRows);
     return;
   }
   // Under a full-screen program, the main screen's text and the scrollback wait for it to leave (writeToVTerm).
-  const bool keepsCovered = growsIntoScrollback_ && hasCovered_;
+  const bool keepsCovered = hasCovered_;
   if (newRows < rows_ || newCols < columns_) {
     // Scroll margins don't survive a smaller screen (xterm's don't either). Setting them homes the cursor, so put it
     // back; with no margins the address is absolute, origin mode or not.
@@ -334,12 +334,16 @@ std::size_t TerminalGrid::wrapWidthOfRow(int row, int continuationRow) const {
   std::memset(&cell, 0, sizeof(cell));
   VTermPos last = { row, columns - 1 };
   vterm_screen_get_cell(screen, last, &cell);
-  if (cell.chars[0] != 0) return static_cast<std::size_t>(columns);
-  if (row + 1 >= rows) return 0;
-  std::memset(&cell, 0, sizeof(cell));
-  VTermPos next = { row + 1, 0 };
-  vterm_screen_get_cell(screen, next, &cell);
-  return cell.width == 2 ? static_cast<std::size_t>(columns - 1) : 0;
+  // A console (ConPTY) writes that blank as a space.
+  const bool text = cell.chars[0] != 0, padding = !growsIntoScrollback_ && cell.chars[0] == ' ' && cell.chars[1] == 0;
+  if (text && !padding) return static_cast<std::size_t>(columns);
+  if (row + 1 < rows) {
+    std::memset(&cell, 0, sizeof(cell));
+    VTermPos next = { row + 1, 0 };
+    vterm_screen_get_cell(screen, next, &cell);
+    if (cell.width == 2) return static_cast<std::size_t>(columns - 1);
+  }
+  return text ? static_cast<std::size_t>(columns) : 0;
 }
 
 TerminalGrid::MainScreen TerminalGrid::captureMainScreen() const {
@@ -372,6 +376,10 @@ TerminalGrid::MainScreen TerminalGrid::captureMainScreen() const {
 // A new size for the main screen, losing no text: the lines on it are wrapped again at the new width. What no longer
 // fits goes to the scrollback, and comes back when there's room. libvterm's own reflow stays off; it gets the new
 // screen through its scrollback callbacks, as the lines to bring back when an empty one-row screen grows.
+//
+// A console (ConPTY) wraps its own screen the same way and then sends it, but never the rows that no longer fit at the
+// top: they're kept here. It knows nothing of the scrollback, so nothing comes back from there, and a line that starts
+// there is wrapped from its first row on the screen.
 //
 // Lines are numbered here as in findText, from lineBase_.
 void TerminalGrid::rewrap(MainScreen main, std::size_t newColumns, std::size_t newRows) {
@@ -441,7 +449,7 @@ void TerminalGrid::rewrap(MainScreen main, std::size_t newColumns, std::size_t n
 
   // The first line may start in the scrollback.
   std::size_t first = held;
-  if (held > 0 && scrollbackWraps_[held - 1] != 0 && main.continuesScrollback) {
+  if (growsIntoScrollback_ && held > 0 && scrollbackWraps_[held - 1] != 0 && main.continuesScrollback) {
     --first;
     while (first > 0 && scrollbackWraps_[first - 1] != 0) --first;
   }
@@ -463,7 +471,7 @@ void TerminalGrid::rewrap(MainScreen main, std::size_t newColumns, std::size_t n
     while (above + 1 < top.breaks.size() && top.breaks[above + 1] <= offset) ++above;
     show = std::min(newRows, total - above + (newRows > oldRows ? newRows - oldRows : 0));
   }
-  while (total < show && first > 0) {
+  while (growsIntoScrollback_ && total < show && first > 0) {
     std::size_t end = first--;
     while (first > 0 && scrollbackWraps_[first - 1] != 0) --first;
     lines.push_front(buildLine(first, end));
@@ -540,7 +548,7 @@ void TerminalGrid::rewrap(MainScreen main, std::size_t newColumns, std::size_t n
       std::size_t end = last ? line.cells.size() : line.breaks[b + 1];
       std::vector<TerminalCell> cells(line.cells.begin() + line.breaks[b], line.cells.begin() + end);
       if (row >= overflow) {
-        continues[row - overflow] = b > 0;
+        continues[row - overflow] = b > 0 || (!growsIntoScrollback_ && row == 0 && main.continuesScrollback);
         refill_.push_back(std::move(cells));
       } else {
         for (TerminalCell& cell : cells) {
@@ -893,7 +901,7 @@ void TerminalGrid::writeToVTerm(const std::string& bytes) {
     if (end > written) vterm_input_write(vt, bytes.data() + written, end - written);
     written = end;
   };
-  for (std::size_t at = 0; growsIntoScrollback_ && (at = bytes.find("\033[?", at)) != std::string::npos;) {
+  for (std::size_t at = 0; (at = bytes.find("\033[?", at)) != std::string::npos;) {
     std::size_t end = bytes.find_first_not_of("0123456789;", at + 3);
     if (end == std::string::npos) break;
     const std::string modes = bytes.substr(at + 3, end - at - 3);

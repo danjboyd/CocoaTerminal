@@ -5,6 +5,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -628,6 +629,52 @@ int main() {
     expectLine(grid, 5, "$ " + std::string(38, ' '));
     expect(grid.cursorRow() == 5 && grid.cursorColumn() == 2, "the cursor is back after the command");
     expect(grid.hyperlinkAt(2, 0) == "http://x.org/", "a link under the program still works");
+  }
+  {
+    // On a console that redraws the screen itself (ConPTY), the grid keeps the rows that no longer fit at the top: the
+    // console never sends them. Nothing comes back from the scrollback, where the console would write over it.
+    auto consoleGrid = [](std::size_t columns, std::size_t rows, const std::string& text) {
+      auto grid = std::make_unique<cot::TerminalGrid>(columns, rows);
+      grid->setGrowsIntoScrollback(false);
+      grid->ingest(text.data(), text.size());
+      return grid;
+    };
+    auto scrolledOff = [](const cot::TerminalGrid& grid) {
+      std::string text;
+      for (std::size_t i = 0; i < grid.scrollbackLineCount(); i++) {
+        for (const auto& cell : grid.scrollbackLine(i)) {
+          if (!cell.continuation) text += cell.text;
+        }
+        text += "|";
+      }
+      return text;
+    };
+    const std::string lines = "one abcdefghijklmnop\r\ntwo abcdefghijklmnop\r\nthree\r\n$ ";
+    auto grid = consoleGrid(30, 4, lines);
+    grid->resize(10, 4);
+    expect(scrolledOff(*grid) == "one abcdef|ghijklmnop|", "narrower: the top rows are kept");
+    expectLine(*grid, 0, "two abcdef");
+    grid->resize(30, 4);
+    expect(scrolledOff(*grid) == "one abcdef|ghijklmnop|", "wider: nothing comes back");
+    expectLine(*grid, 0, "two abcdefghijklmnop" + std::string(10, ' '));
+    expect(grid->cursorRow() == 2 && grid->cursorColumn() == 2, "and the cursor goes up with its line");
+
+    // Wider and shorter at once: the lines are unwrapped first, so they all still fit.
+    grid = consoleGrid(10, 6, lines);
+    expect(grid->scrollbackLineCount() == 0, "six rows");
+    grid->resize(30, 4);
+    expect(grid->scrollbackLineCount() == 0, "wider and shorter: nothing that still fits scrolls off");
+
+    // The same under a full-screen program, once it leaves.
+    grid = consoleGrid(30, 4, lines + "\033[?1049h\033[HFULL SCREEN");
+    grid->resize(10, 4);
+    grid->ingest("\033[?1049l", 8);
+    expect(scrolledOff(*grid) == "one abcdef|ghijklmnop|", "narrower under a full-screen program");
+
+    // The console writes a space where a double-width character didn't fit: it isn't part of the line.
+    grid = consoleGrid(5, 4, "\344\270\255\344\270\255 \344\270\255\344\270\255");
+    grid->resize(8, 4);
+    expect(grid->visibleCells()[0][4].width == 2 && grid->visibleCells()[0][6].width == 2, "no gap in the line");
   }
   {
     // A full scrollback keeps its limit.

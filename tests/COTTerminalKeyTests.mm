@@ -86,10 +86,17 @@ int main() {
     Key([NSString stringWithFormat:@"%C", (unichar)NSF12FunctionKey], [NSString stringWithFormat:@"%C", (unichar)NSF12FunctionKey], 96, NSFunctionKeyMask),
     Key(@"\t", @"\t", 23, shift), Key(@"\t", @"\t", 23, 0), nil];
   for (NSEvent *event in keys) [view keyDown:event];
-  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1.0]];
-
-  NSData *got = [NSData dataWithContentsOfFile:out];
   NSData *want = [@"a|b\\c~d`e!@{}\x12\x11\x19\033OP\033[15~\033[24~\033[Z\t" dataUsingEncoding:NSUTF8StringEncoding];
+  // Until every byte is there (a slow machine took more than a second), up to 10 s; then a little longer, so bytes
+  // that shouldn't be there have time to show up too.
+  NSData *got = nil;
+  for (NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:10.0]; [limit timeIntervalSinceNow] > 0;) {
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    got = [NSData dataWithContentsOfFile:out];
+    if ([got length] >= [want length]) break;
+  }
+  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
+  got = [NSData dataWithContentsOfFile:out];
   std::cout << "pty got " << [got length] << " bytes: " << [[[[NSString alloc] initWithData:got encoding:NSUTF8StringEncoding] autorelease] UTF8String] << "\n";
   expect([got isEqualToData:want], "each key's own bytes reach the pty: | and \\ aren't Backspace, Ctrl+R/Q/Y are control bytes");
   expect([[[[view session] configuration] theme] fontSize] == fontSize, "Ctrl+Q / Ctrl+R / Ctrl+Y don't zoom");

@@ -92,10 +92,11 @@ static std::string tidy(NSString *text) {
   return out;
 }
 
-static COTTerminalView *makeView(NSUInteger scrollbackLimit) {
+// fixed: the grid can't be resized (a resizable one is only for the reflow case).
+static COTTerminalView *makeView(NSUInteger scrollbackLimit, BOOL fixed = YES) {
   COTTerminalConfiguration *config = [[[COTTerminalConfiguration defaultConfiguration] copy] autorelease];
   config.inputPolicy = COTTerminalInputPolicyObserve;
-  config.sizingPolicy = COTTerminalSizingPolicyFixedGrid;
+  config.sizingPolicy = fixed ? COTTerminalSizingPolicyFixedGrid : COTTerminalSizingPolicyFollowView;
   config.initialColumns = 20;
   config.initialRows = 4;
   [config setScrollbackLineLimit:scrollbackLimit];
@@ -112,8 +113,10 @@ static int failures = 0;
 static int controlFailures = 0;
 
 // Reads -selectedText and Copy. Right: the selected text from both, or nothing from both with the pasteboard untouched
-// (the selection was dropped). A control must give the selected text.
-static void check(const char *name, BOOL control, COTTerminalView *view, const std::string &selected) {
+// (the selection was dropped). A control must give the selected text; MustDrop, nothing.
+enum { Moved = 0, Control = 1, MustDrop = 2 };
+static void check(const char *name, int mode, COTTerminalView *view, const std::string &selected) {
+  BOOL control = mode == Control;
   [copied release];
   copied = nil;
   pasteboardWrites = 0;
@@ -122,7 +125,7 @@ static void check(const char *name, BOOL control, COTTerminalView *view, const s
   std::string copy = copied ? tidy(copied) : std::string();
   BOOL kept = text == selected && copy == selected && pasteboardWrites == 1;
   BOOL dropped = text.empty() && pasteboardWrites == 0;
-  BOOL right = control ? kept : (kept || dropped);
+  BOOL right = mode == Control ? kept : mode == MustDrop ? dropped : (kept || dropped);
   std::printf("%s %s: selected \"%s\"  selectedText \"%s\"  Copy \"%s\" (pasteboard writes %d)\n",
               right ? "PASS" : "FAIL", name, selected.c_str(), text.c_str(), copy.c_str(), pasteboardWrites);
   if (!right) {
@@ -198,6 +201,45 @@ int main() {
     [[view session] scrollToBottom];
     drain([view session]);
     check("W5 select all, then snap", NO, view, "L06\nL07\nL08\nL09");
+  }
+  {  // A1: the alternate screen entered and left again before any redraw: the line ids are the same, the screen not.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 1);
+    feed([view session], @"\033[?1049h\033[2JALT\033[?1049l");
+    check("A1 alternate screen round trip (must drop)", MustDrop, view, "L10");
+  }
+  {  // R1: a full reset.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 1);
+    feed([view session], @"\033c");
+    check("R1 full reset (must drop)", MustDrop, view, "L10");
+  }
+  {  // F1: the grid resized (rows only; a width change already clears it in the view), so text may be rewrapped.
+    COTTerminalView *view = makeView(1000, NO);
+    if ([[view session] columns] != 20 || [[view session] rows] != 4) {
+      std::printf("FAIL F1 setup: the grid is %lux%lu, not 20x4\n", (unsigned long)[[view session] columns],
+                  (unsigned long)[[view session] rows]);
+      ++controlFailures;
+    } else {
+      selectRow(view, 1);
+      [[view session] resizeToColumns:20 rows:6];
+      drain([view session]);
+      check("F1 resize (rows, must drop)", MustDrop, view, "L10");
+    }
+  }
+  {  // C1: the scrollback cleared at the bottom: the screen rows didn't move, so the selection stands.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 1);
+    feed([view session], @"\033[3J");
+    check("C1 scrollback cleared at bottom (kept)", YES, view, "L10");
+  }
+  {  // C2: the scrollback cleared while scrolled back: the view returns to the screen.
+    COTTerminalView *view = makeView(1000);
+    [[view session] setViewportOffset:3];
+    drain([view session]);
+    selectRow(view, 0);
+    feed([view session], @"\033[3J");
+    check("C2 scrollback cleared while scrolled back", NO, view, "L06");
   }
 
   std::printf("cases with moved text: %d; control failures: %d\n", failures, controlFailures);

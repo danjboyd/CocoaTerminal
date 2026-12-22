@@ -328,6 +328,12 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_link_libraries(CocoaTerminalObserverTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalObserverTests COMMAND CocoaTerminalObserverTests)
 
+  # No window, no shell, no real clipboard: a selection and Copy after the text under it moves.
+  add_executable(CocoaTerminalSelectionStaleTests tests/COTSelectionStaleTests.mm)
+  set_target_properties(CocoaTerminalSelectionStaleTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalSelectionStaleTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalSelectionStaleTests COMMAND CocoaTerminalSelectionStaleTests)
+
   # Local disposable children only (each case has a 5 s alarm); no SSH/GUI/clipboard.
   # Linux only: it counts fds, children and zombies through /proc, which macOS hasn't got.
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

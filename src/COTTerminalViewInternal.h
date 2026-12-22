@@ -61,6 +61,10 @@ static inline BOOL COTSpanHasCell(COTCellSpan span, NSInteger row, NSInteger col
   NSInteger _selectionCurrentRow;
   NSInteger _selectionCurrentColumn;
   BOOL _selectingLocally;
+  // The rows are the snapshot's the selection was made on: these say which (its topLineId and screenGeneration). A
+  // snapshot that disagrees has other text on those rows; the selection is dropped, not read or drawn.
+  std::uint64_t _selectionTopLineId;
+  std::uint64_t _selectionScreenGeneration;
   BOOL _terminalSizeUpdateScheduled;
   BOOL _screenUpdateScheduled;
   NSTimer *_screenUpdateTimer;  // the scheduled update's (retained); nil when none is
@@ -141,6 +145,13 @@ static inline BOOL COTSpanHasCell(COTCellSpan span, NSInteger row, NSInteger col
 - (void)layoutFindBar;
 - (void)findBarAction:(id)sender;
 - (void)showFindResult:(BOOL)found;
+// Selections start here: rows of the given snapshot (the one on screen). -selectionMatchesSnapshot: is NO once the
+// text has moved off those rows; -validateSelectionWithSnapshot: then drops it and says so.
+- (void)beginSelectionOnSnapshot:(COTTerminalSnapshot *)snapshot;
+- (void)selectFromRow:(NSInteger)startRow column:(NSInteger)startColumn toRow:(NSInteger)endRow column:(NSInteger)endColumn
+           onSnapshot:(COTTerminalSnapshot *)snapshot;
+- (BOOL)selectionMatchesSnapshot:(COTTerminalSnapshot *)snapshot;
+- (BOOL)validateSelectionWithSnapshot:(COTTerminalSnapshot *)snapshot;
 - (void)normalizedSelectionStartRow:(NSInteger *)startRow startColumn:(NSInteger *)startColumn endRow:(NSInteger *)endRow endColumn:(NSInteger *)endColumn;
 - (BOOL)scrollToPromptBackwards:(BOOL)backwards;
 // COTTerminalView+OpenGL.mm: the OpenGL renderer and its surface

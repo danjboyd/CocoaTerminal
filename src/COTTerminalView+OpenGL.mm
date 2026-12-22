@@ -261,7 +261,8 @@ static std::uint32_t COTRGB(NSColor *color) {
   frame.cells.resize((std::size_t)frame.rows * frame.columns);
 
   NSInteger selStartRow = 0, selStartCol = 0, selEndRow = 0, selEndCol = 0;
-  if (_hasSelection) {
+  const BOOL drawSelection = _hasSelection && [self selectionMatchesSnapshot:snapshot];  // not over text that moved there
+  if (drawSelection) {
     [self normalizedSelectionStartRow:&selStartRow startColumn:&selStartCol endRow:&selEndRow endColumn:&selEndCol];
   }
   std::uint32_t selection = COTRGB([theme selectionColor]);
@@ -301,7 +302,7 @@ static std::uint32_t COTRGB(NSColor *color) {
       }
       if (cell.attributes.dim) fg = blend(fg, defaultBackground ? frame.background : bg);
       BOOL inSelection = NO;
-      if (_hasSelection) {
+      if (drawSelection) {
         NSInteger first = (r == selStartRow) ? selStartCol : 0;
         NSInteger last = (r == selEndRow) ? selEndCol : (NSInteger)row.size();
         inSelection = r >= selStartRow && r <= selEndRow && c >= first && c < last;

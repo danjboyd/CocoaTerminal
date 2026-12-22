@@ -63,6 +63,7 @@ public:
   static std::string rewriteParameters(const std::string& parameters);
   std::size_t maximumRepeat = 80;  // the most REP writes: a row
   bool sideMargins = false;        // mode ?69 (DECLRMM): CSI s sets the left and right margins
+  std::uint64_t resets = 0;        // full resets (ESC c) passed through so far
 private:
   enum class State { Ground, Escape, Csi } state_ = State::Ground;
   std::string pending_;
@@ -130,6 +131,11 @@ public:
   void setViewportOffset(std::size_t offset);
   void adjustViewportOffset(long delta);
   void scrollToBottom() { setViewportOffset(0); }
+  // Where the view is, for a selection to check it's still over the same text. The id of the line in the view's first
+  // row (as marks and links number lines: it never comes round again), and a count that goes up whenever rows can
+  // change meaning without that id moving: the alternate screen entered or left, a resize (rewrap), a full reset.
+  std::uint64_t topLineId() const { return lineBase_ + scrollback_.size() - viewportOffset_; }
+  std::uint64_t screenGeneration() const { return screenGeneration_ + faint_.resets; }
 
   std::vector<std::vector<TerminalCell>> viewportCells() const;
   std::vector<std::string> viewportLines() const;
@@ -265,6 +271,7 @@ private:
   std::deque<ShellMark> marks_;
   std::vector<ShellMark> finishedPending_;
   std::uint64_t lineBase_ = 0;  // lines dropped from the front of the scrollback so far
+  std::uint64_t screenGeneration_ = 0;  // see screenGeneration()
   std::string oscAccumulator_;
   int oscCommand_ = 0;
   CommandFinishedCallback commandFinishedCallback_;

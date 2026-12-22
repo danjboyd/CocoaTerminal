@@ -26,6 +26,7 @@
 
 // The stand-in pasteboard: keeps what Copy writes.
 static NSString *copied;
+static int pasteboardWrites;
 @interface COTSpyPasteboard : NSObject
 @end
 @implementation COTSpyPasteboard
@@ -36,6 +37,7 @@ static NSString *copied;
 }
 - (BOOL)setString:(NSString *)string forType:(NSString *)type {
   (void)type;
+  ++pasteboardWrites;
   [copied release];
   copied = [string copy];
   return YES;
@@ -64,24 +66,17 @@ static void feed(COTTerminalSession *session, NSString *text) {
   drain(session);
 }
 
-template <typename T>
-static void setIvar(id object, const char *name, T value) {
-  Ivar ivar = class_getInstanceVariable([COTTerminalView class], name);
-  if (ivar == NULL) {
-    std::fprintf(stderr, "no ivar %s\n", name);
-    std::exit(2);
-  }
-  *(T *)((char *)object + ivar_getOffset(ivar)) = value;
-}
+@interface COTTerminalView (SelectionStaleTests)
+- (void)selectFromRow:(NSInteger)startRow column:(NSInteger)startColumn toRow:(NSInteger)endRow column:(NSInteger)endColumn
+           onSnapshot:(id)snapshot;
+@end
+@interface COTTerminalSession (SelectionStaleTests)
+- (id)currentSnapshot;
+@end
 
-// What a drag over columns 0-2 of one row leaves.
+// What a drag over columns 0-2 of one row leaves: a selection on the rows on screen now.
 static void selectRow(COTTerminalView *view, NSInteger row) {
-  setIvar<NSInteger>(view, "_selectionAnchorRow", row);
-  setIvar<NSInteger>(view, "_selectionAnchorColumn", 0);
-  setIvar<NSInteger>(view, "_selectionCurrentRow", row);
-  setIvar<NSInteger>(view, "_selectionCurrentColumn", 3);
-  setIvar<BOOL>(view, "_selectingLocally", NO);
-  setIvar<BOOL>(view, "_hasSelection", YES);
+  [view selectFromRow:row column:0 toRow:row column:3 onSnapshot:[[view session] currentSnapshot]];
 }
 
 // Trailing blanks of each line dropped (the last row of a selection keeps them).
@@ -116,16 +111,20 @@ static COTTerminalView *makeView(NSUInteger scrollbackLimit) {
 static int failures = 0;
 static int controlFailures = 0;
 
-// Reads -selectedText and Copy; right is the selected text, or empty.
+// Reads -selectedText and Copy. Right: the selected text from both, or nothing from both with the pasteboard untouched
+// (the selection was dropped). A control must give the selected text.
 static void check(const char *name, BOOL control, COTTerminalView *view, const std::string &selected) {
   [copied release];
   copied = nil;
+  pasteboardWrites = 0;
   std::string text = tidy([view selectedText]);
   [view copySelection];
   std::string copy = copied ? tidy(copied) : std::string();
-  BOOL right = (text == selected || text.empty()) && (copy == selected || copy.empty()) && text == copy;
-  std::printf("%s %s: selected \"%s\"  selectedText \"%s\"  Copy \"%s\"\n", right ? "PASS" : "FAIL", name,
-              selected.c_str(), text.c_str(), copy.c_str());
+  BOOL kept = text == selected && copy == selected && pasteboardWrites == 1;
+  BOOL dropped = text.empty() && pasteboardWrites == 0;
+  BOOL right = control ? kept : (kept || dropped);
+  std::printf("%s %s: selected \"%s\"  selectedText \"%s\"  Copy \"%s\" (pasteboard writes %d)\n",
+              right ? "PASS" : "FAIL", name, selected.c_str(), text.c_str(), copy.c_str(), pasteboardWrites);
   if (!right) {
     if (control) {
       ++controlFailures;

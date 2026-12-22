@@ -226,6 +226,7 @@ void TerminalGrid::resize(std::size_t columns, std::size_t rows) {
   if (newCols == columns_ && newRows == rows_) {
     return;
   }
+  ++screenGeneration_;
   if (!usingAlternateScreen_) {
     rewrap(captureMainScreen(), newCols, newRows);
     return;
@@ -817,7 +818,10 @@ std::string FaintRewriter::rewrite(const char* bytes, std::size_t length) {
         out += pending_;
         out += static_cast<char>(c);
       }
-      if (c == 'c' && pending_.empty()) sideMargins = false;
+      if (c == 'c' && pending_.empty()) {
+        sideMargins = false;
+        ++resets;
+      }
       repeatable_ = 0;
       state_ = State::Ground;
     }
@@ -1557,6 +1561,7 @@ int TerminalGrid::onSetTermProp(int propRaw, const void* valPtr) {
     break;
   case VTERM_PROP_ALTSCREEN:
     usingAlternateScreen_ = val->boolean != 0;
+    ++screenGeneration_;
     // Links written on the alternate screen go with it.
     links_.erase(std::remove_if(links_.begin(), links_.end(), [](const Hyperlink& link) { return link.alternate; }),
                  links_.end());

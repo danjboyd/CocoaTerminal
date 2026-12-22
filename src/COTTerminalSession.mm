@@ -370,6 +370,8 @@ struct COTOutputBatch {
   snapshot->viewportOffset = _grid->viewportOffset();
   snapshot->maxViewportOffset = _grid->maxViewportOffset();
   snapshot->hasHyperlinks = _grid->hasHyperlinks();
+  snapshot->topLineId = _grid->topLineId();
+  snapshot->screenGeneration = _grid->screenGeneration();
   snapshot->fullRedraw = _grid->fullRedrawPending();
   _grid->getAndClearDirtyRows(snapshot->dirtyRows);
   _grid->clearFullRedrawPending();

@@ -405,6 +405,7 @@ static BOOL COTMenuMaySeeKey(NSEvent *event) {
     return;
   }
   _selectingLocally = YES;
+  [self beginSelectionOnSnapshot:[_session currentSnapshot]];  // the rows under the mouse are the drawn snapshot's
   NSInteger row = 0;
   NSInteger column = 0;
   [self cellCoordinatesForEvent:event row:&row column:&column];

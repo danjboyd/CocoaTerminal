@@ -69,6 +69,7 @@ static void feed(COTTerminalSession *session, NSString *text) {
 @interface COTTerminalView (SelectionStaleTests)
 - (void)selectFromRow:(NSInteger)startRow column:(NSInteger)startColumn toRow:(NSInteger)endRow column:(NSInteger)endColumn
            onSnapshot:(id)snapshot;
+- (BOOL)selectionMatchesSnapshot:(id)snapshot;
 @end
 @interface COTTerminalSession (SelectionStaleTests)
 - (id)currentSnapshot;
@@ -111,6 +112,33 @@ static COTTerminalView *makeView(NSUInteger scrollbackLimit, BOOL fixed = YES) {
 
 static int failures = 0;
 static int controlFailures = 0;
+
+static BOOL hasSelection(COTTerminalView *view) {
+  Ivar ivar = class_getInstanceVariable([COTTerminalView class], "_hasSelection");
+  return *(BOOL *)((char *)view + ivar_getOffset(ivar));
+}
+
+static void spin(NSTimeInterval seconds) {
+  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]];
+}
+
+// The highlight: what the draw paths ask (does the selection match the snapshot drawn?) right after the change, and
+// whether the screen update, once delivered, has dropped the selection. Nothing here reads the selected text.
+static void checkHighlight(const char *name, BOOL control, COTTerminalView *view) {
+  BOOL drawnNow = [view selectionMatchesSnapshot:[[view session] currentSnapshot]];
+  spin(0.5);  // the session's screen update reaches the view on the main thread
+  BOOL stillSelected = hasSelection(view);
+  BOOL right = control ? (drawnNow && stillSelected) : (!drawnNow && !stillSelected);
+  std::printf("%s %s: highlight drawn before the update %s; selection after the update %s\n", right ? "PASS" : "FAIL",
+              name, drawnNow ? "yes" : "no", stillSelected ? "kept" : "dropped");
+  if (!right) {
+    if (control) {
+      ++controlFailures;
+    } else {
+      ++failures;
+    }
+  }
+}
 
 // Reads -selectedText and Copy. Right: the selected text from both, or nothing from both with the pasteboard untouched
 // (the selection was dropped). A control must give the selected text; MustDrop, nothing.
@@ -240,6 +268,32 @@ int main() {
     selectRow(view, 0);
     feed([view session], @"\033[3J");
     check("C2 scrollback cleared while scrolled back", NO, view, "L06");
+  }
+
+  {  // H0: nothing changes; the highlight stays through a screen update.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 1);
+    feed([view session], @"\033[?25l");  // a screen update that moves no rows (the cursor hidden)
+    checkHighlight("H0 control, highlight kept", YES, view);
+  }
+  {  // H1: the view snaps to the bottom; the highlight isn't drawn on the new rows, and the update drops it.
+    COTTerminalView *view = makeView(1000);
+    [[view session] setViewportOffset:3];
+    drain([view session]);
+    spin(0.3);
+    selectRow(view, 0);
+    [[view session] scrollToBottom];
+    drain([view session]);
+    checkHighlight("H1 highlight after snap to bottom", NO, view);
+  }
+  {  // H2: output with a full scrollback: the highlight goes too.
+    COTTerminalView *view = makeView(8);
+    [[view session] setViewportOffset:3];
+    drain([view session]);
+    spin(0.3);
+    selectRow(view, 0);
+    feed([view session], @"\r\nL13");
+    checkHighlight("H2 highlight after output with a full scrollback", NO, view);
   }
 
   std::printf("cases with moved text: %d; control failures: %d\n", failures, controlFailures);

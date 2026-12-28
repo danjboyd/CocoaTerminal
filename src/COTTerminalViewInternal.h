@@ -88,11 +88,12 @@ static inline BOOL COTSpanHasCell(COTCellSpan span, NSInteger row, NSInteger col
   NSBitmapImageRep *_glImage;
   NSOpenGLView *_glSurface;
   BOOL _glUnavailable;
-  // Search: the find bar (nil while hidden), the text last searched for, and where its match was (a line as
-  // -[COTTerminalSession findText:...] numbers them, NSNotFound before the first match).
+  // Search: the find bar (nil while hidden), the text last searched for, and where its match was (the line's id, which
+  // doesn't change as lines leave a full scrollback; _hasFindMatch NO before the first match).
   NSTextField *_findField;
   NSString *_findText;
-  NSUInteger _findLine;
+  BOOL _hasFindMatch;
+  std::uint64_t _findLine;
   NSUInteger _findColumn;
   BOOL _findCaseSensitive;
   // The link under the pointer (nil: none) and its cells, underlined: from the start up to, not including, the end, in

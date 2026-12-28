@@ -14,6 +14,8 @@ set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
 
 option(COCOATERMINAL_BUILD_DEMO "Build the CocoaTerminal demo app" ON)
 option(COCOATERMINAL_BUILD_TESTS "Build CocoaTerminal tests" ON)
+# CocoaTerminal.app (app/): a small terminal on the library. Off until it ships.
+option(COCOATERMINAL_BUILD_APP "Build the CocoaTerminal app" OFF)
 # The OpenGL renderer (COCOATERMINAL_RENDERER=gl at run time). On by default on Windows; elsewhere it needs EGL,
 # FreeType and fontconfig, and is off until it has been run on Linux.
 if(WIN32)
@@ -185,6 +187,19 @@ if(COCOATERMINAL_BUILD_DEMO)
   target_link_libraries(CocoaTerminalBench PRIVATE CocoaTerminal::CocoaTerminal)
 endif()
 
+if(COCOATERMINAL_BUILD_APP)
+  # The config loader is the demo's, shared.
+  add_library(CocoaTerminalAppCore STATIC app/COTAppConfigStore.mm app/COTAppMenu.mm demo/COTConfigLoader.mm)
+  set_target_properties(CocoaTerminalAppCore PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_include_directories(CocoaTerminalAppCore PUBLIC app demo)
+  target_link_libraries(CocoaTerminalAppCore PUBLIC CocoaTerminal::CocoaTerminal)
+
+  # WIN32: a GUI program, no console window (MinGW still enters it at main()).
+  add_executable(CocoaTerminalApp WIN32 app/main.mm app/COTAppDelegate.mm app/COTTerminalWindowController.mm)
+  set_target_properties(CocoaTerminalApp PROPERTIES LINKER_LANGUAGE OBJCXX OUTPUT_NAME CocoaTerminal)
+  target_link_libraries(CocoaTerminalApp PRIVATE CocoaTerminalAppCore)
+endif()
+
 if(COCOATERMINAL_BUILD_TESTS)
   enable_testing()
   add_executable(CocoaTerminalCoreTests tests/COTTerminalGridTests.cpp src/COTTerminalGrid.cpp)
@@ -333,6 +348,42 @@ if(COCOATERMINAL_BUILD_TESTS)
   set_target_properties(CocoaTerminalSelectionStaleTests PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_link_libraries(CocoaTerminalSelectionStaleTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalSelectionStaleTests COMMAND CocoaTerminalSelectionStaleTests)
+
+  # A selection and Paste: a paste that sends text drops the selection; one that sends nothing keeps it. No window, no
+  # shell; a stand-in clipboard.
+  add_executable(CocoaTerminalPasteSelectionTests tests/COTPasteSelectionTests.mm)
+  set_target_properties(CocoaTerminalPasteSelectionTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalPasteSelectionTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalPasteSelectionTests COMMAND CocoaTerminalPasteSelectionTests)
+
+  # Find at the scrollback's edges, and carrying on after lines leave a full scrollback. No window, no shell.
+  add_executable(CocoaTerminalFindBoundsTests tests/COTFindBoundsTests.mm)
+  set_target_properties(CocoaTerminalFindBoundsTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalFindBoundsTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalFindBoundsTests COMMAND CocoaTerminalFindBoundsTests)
+
+  # What line ids, topLineId and screenGeneration do on the grid alone, including where they can't protect a
+  # selection or a find (recorded as LIMIT cases).
+  add_executable(CocoaTerminalGridLineIdTests tests/COTGridLineIdTests.cpp src/COTTerminalGrid.cpp)
+  target_include_directories(CocoaTerminalGridLineIdTests PRIVATE src ${VTERM_INCLUDE_DIRS})
+  target_link_directories(CocoaTerminalGridLineIdTests PRIVATE ${VTERM_LIBRARY_DIRS})
+  target_link_libraries(CocoaTerminalGridLineIdTests PRIVATE ${VTERM_LIBRARIES})
+  target_compile_features(CocoaTerminalGridLineIdTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalGridLineIdTests COMMAND CocoaTerminalGridLineIdTests)
+
+  if(COCOATERMINAL_BUILD_APP)
+    # The app's config file: missing, broken and half-saved files. Files in a temporary folder; no window.
+    add_executable(CocoaTerminalAppConfigTests tests/COTAppConfigTests.mm)
+    set_target_properties(CocoaTerminalAppConfigTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+    target_link_libraries(CocoaTerminalAppConfigTests PRIVATE CocoaTerminalAppCore)
+    add_test(NAME CocoaTerminalAppConfigTests COMMAND CocoaTerminalAppConfigTests)
+    # The app's launch test (app/LAUNCH-TEST-PLAN.md). It opens windows and starts shells, so it is NOT a ctest test:
+    # it runs only where a workflow step starts it on purpose, on a host approved for it.
+    add_executable(CocoaTerminalAppSelfTest tests/app/COTAppSelfTest.mm app/COTAppDelegate.mm
+                   app/COTTerminalWindowController.mm)
+    set_target_properties(CocoaTerminalAppSelfTest PROPERTIES LINKER_LANGUAGE OBJCXX)
+    target_link_libraries(CocoaTerminalAppSelfTest PRIVATE CocoaTerminalAppCore)
+  endif()
 
   # Local disposable children only (each case has a 5 s alarm); no SSH/GUI/clipboard.
   # Linux only: it counts fds, children and zombies through /proc, which macOS hasn't got.

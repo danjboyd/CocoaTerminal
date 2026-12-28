@@ -1967,6 +1967,46 @@ static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand 
 
 @implementation COTTerminalSession (Internal)
 
+- (BOOL)findText:(NSString *)text
+      fromLineId:(std::uint64_t)fromLineId
+          column:(NSUInteger)column
+       backwards:(BOOL)backwards
+      ignoreCase:(BOOL)ignoreCase
+     matchLineId:(std::uint64_t *)matchLineId
+       matchLine:(NSUInteger *)matchLine
+     matchColumn:(NSUInteger *)matchColumn
+      matchWidth:(NSUInteger *)matchWidth {
+  if (_grid == NULL || [text length] == 0) {
+    return NO;
+  }
+  std::string needle([text UTF8String] ?: "");
+  __block BOOL found = NO;
+  __block cot::TerminalGrid::TextMatch match;
+  __block std::uint64_t base = 0;
+  dispatch_sync(_terminalQueue, ^{
+    if (_grid == NULL) return;
+    base = _grid->lineBase();
+    std::size_t fromLine = SIZE_MAX, fromColumn = column;
+    if (fromLineId != UINT64_MAX) {
+      if (fromLineId >= base) {
+        fromLine = (std::size_t)(fromLineId - base);  // past the last line: findText starts from the end
+      } else if (!backwards) {
+        fromLine = 0;  // the start line has gone: carry on from the oldest kept
+        fromColumn = 0;
+      }
+    }
+    found = _grid->findText(needle, fromLine, fromColumn, backwards, ignoreCase, &match);
+  });
+  if (found) {
+    if (matchLineId != NULL) *matchLineId = base + match.line;
+    if (matchLine != NULL) *matchLine = match.line;
+    if (matchColumn != NULL) *matchColumn = match.column;
+    if (matchWidth != NULL) *matchWidth = match.width;
+  }
+  return found;
+}
+
+
 - (NSURL *)hyperlinkAtLine:(NSUInteger)line column:(NSUInteger)column span:(cot::TerminalGrid::HyperlinkSpan *)span {
   if (_grid == NULL) {
     return nil;

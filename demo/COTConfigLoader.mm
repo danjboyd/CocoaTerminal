@@ -181,35 +181,52 @@ static NSColor *COTColorFromHexString(NSString *hex) {
   if (content == nil) {
     return nil;
   }
+  return [self parseString:content problems:NULL];
+}
+
++ (NSDictionary *)parseString:(NSString *)content problems:(NSArray<NSString *> **)problems {
   NSMutableDictionary *result = [NSMutableDictionary dictionary];
-  NSString *currentSection = @"";
+  NSMutableArray *found = [NSMutableArray array];
+  __block NSString *currentSection = @"";
+  __block NSUInteger number = 0;
   // Any line ending: a Windows editor writes CRLF.
-  NSArray *lines = [content componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]];
-  for (NSString *rawLine in lines) {
+  [content enumerateLinesUsingBlock:^(NSString *rawLine, BOOL *stop) {
+    (void)stop;
+    number += 1;
     NSString *line = COTStripComment(rawLine);
     line = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if ([line length] == 0) {
-      continue;
+      return;
     }
-    if ([line hasPrefix:@"["] && [line hasSuffix:@"]"]) {
+    if ([line hasPrefix:@"["]) {
+      if (![line hasSuffix:@"]"] || [line length] < 3) {
+        [found addObject:[NSString stringWithFormat:@"line %lu: unfinished section header", (unsigned long)number]];
+        return;
+      }
       NSString *header = [line substringWithRange:NSMakeRange(1, [line length] - 2)];
       currentSection = [header stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-      continue;
+      return;
     }
     NSRange eq = [line rangeOfString:@"="];
     if (eq.location == NSNotFound) {
-      continue;
+      [found addObject:[NSString stringWithFormat:@"line %lu: no \"=\"", (unsigned long)number]];
+      return;
     }
     NSString *key = [[line substringToIndex:eq.location] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
     NSString *rawValue = [line substringFromIndex:eq.location + 1];
     id value = COTParseValue(rawValue);
-    if (value == nil) {
-      continue;
+    if ([key length] == 0 || value == nil) {
+      [found addObject:[NSString stringWithFormat:@"line %lu: %@", (unsigned long)number,
+                                                  [key length] == 0 ? @"no key" : @"a value that doesn't parse"]];
+      return;
     }
     NSString *fullKey = [currentSection length] > 0
                           ? [NSString stringWithFormat:@"%@.%@", currentSection, key]
                           : key;
     [result setObject:value forKey:fullKey];
+  }];
+  if (problems != NULL) {
+    *problems = found;
   }
   return result;
 }

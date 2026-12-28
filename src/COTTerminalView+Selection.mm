@@ -207,13 +207,17 @@ void COTTerminalViewSelectionPart(void) {}
 - (void)setFindCaseSensitive:(BOOL)caseSensitive {
   if (_findCaseSensitive != caseSensitive) {
     _findCaseSensitive = caseSensitive;
-    _findLine = NSNotFound;
+    _hasFindMatch = NO;
   }
 }
 
 - (BOOL)findText:(NSString *)text backwards:(BOOL)backwards {
   if ([text length] == 0) {
-    _findLine = NSNotFound;
+    // Nothing to find: no match, so no match selected either (as for a text that isn't there).
+    if (_hasFindMatch) {
+      [self clearSelection];
+    }
+    _hasFindMatch = NO;
     return NO;
   }
   // The same text (in any case, when case is ignored) carries on from the last match; a new one starts again.
@@ -222,23 +226,27 @@ void COTTerminalViewSelectionPart(void) {}
   if (!same) {
     [_findText release];
     _findText = [text copy];
-    _findLine = NSNotFound;
+    _hasFindMatch = NO;
   }
-  // A new search starts from the end: upward it finds the newest match, downward the oldest.
-  NSUInteger fromLine = NSUIntegerMax;
+  // A new search starts from the end: upward it finds the newest match, downward the oldest. One that carries on goes
+  // from the last match's line by its id: output that pushes lines out of a full scrollback renumbers the rest.
+  std::uint64_t fromLine = UINT64_MAX;
   NSUInteger fromColumn = 0;
-  if (_findLine != NSNotFound) {
+  if (_hasFindMatch) {
     fromLine = _findLine;
     fromColumn = backwards ? _findColumn : _findColumn + 1;
   }
+  std::uint64_t lineId = 0;
   NSUInteger line = 0, column = 0, width = 0;
-  if (![_session findText:text fromLine:fromLine column:fromColumn backwards:backwards ignoreCase:!_findCaseSensitive
-                matchLine:&line matchColumn:&column matchWidth:&width]) {
-    _findLine = NSNotFound;
+  if (![_session findText:text fromLineId:fromLine column:fromColumn backwards:backwards
+               ignoreCase:!_findCaseSensitive matchLineId:&lineId matchLine:&line matchColumn:&column
+               matchWidth:&width]) {
+    _hasFindMatch = NO;
     [self clearSelection];
     return NO;
   }
-  _findLine = line;
+  _hasFindMatch = YES;
+  _findLine = lineId;
   _findColumn = column;
   [self revealLine:line column:column width:width];
   return YES;
@@ -364,7 +372,7 @@ void COTTerminalViewSelectionPart(void) {}
   if ([notification object] != _findField) {
     return;
   }
-  _findLine = NSNotFound;
+  _hasFindMatch = NO;
   [self showFindResult:[self findText:[_findField stringValue] backwards:YES]];
 }
 
@@ -507,6 +515,10 @@ void COTTerminalViewSelectionPart(void) {}
   if ([text length] == 0) {
     return;
   }
+  // A paste goes in as typing does (-keyDown: drops the selection too): its echo can rewrite the selected rows in place,
+  // which moves no line, so the snapshot check wouldn't notice and Copy would give the new text. A paste that sends
+  // nothing (input refused, an empty clipboard) keeps the selection.
+  [self clearSelection];
   NSMutableString *normalized = [NSMutableString stringWithString:text];
   [normalized replaceOccurrencesOfString:@"\r\n" withString:@"\r" options:0 range:NSMakeRange(0, [normalized length])];
   [normalized replaceOccurrencesOfString:@"\n" withString:@"\r" options:0 range:NSMakeRange(0, [normalized length])];

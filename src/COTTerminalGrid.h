@@ -135,6 +135,8 @@ public:
   // row (as marks and links number lines: it never comes round again), and a count that goes up whenever rows can
   // change meaning without that id moving: the alternate screen entered or left, a resize (rewrap), a full reset.
   std::uint64_t topLineId() const { return lineBase_ + scrollback_.size() - viewportOffset_; }
+  // Lines dropped from the front of the scrollback so far: a line's id is this plus its number in findText.
+  std::uint64_t lineBase() const { return lineBase_; }
   std::uint64_t screenGeneration() const { return screenGeneration_ + faint_.resets; }
 
   std::vector<std::vector<TerminalCell>> viewportCells() const;

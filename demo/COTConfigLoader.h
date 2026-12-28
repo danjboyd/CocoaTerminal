@@ -34,6 +34,11 @@ NS_ASSUME_NONNULL_BEGIN
 // NSNumber, or NSArray<NSString *>.
 + (nullable NSDictionary<NSString *, id> *)loadFromPath:(NSString *)path;
 
+// Parses TOML text the same way, and lists every line it had to skip ("line 3: no \"=\"") in *problems, so a caller
+// can refuse a broken file instead of applying what's left of it.
++ (NSDictionary<NSString *, id> *)parseString:(NSString *)content
+                                     problems:(NSArray<NSString *> *_Nullable *_Nullable)problems;
+
 // Applies parsed values to the given configuration. Unknown keys are ignored.
 + (void)applyConfig:(NSDictionary<NSString *, id> *)config
     toConfiguration:(COTTerminalConfiguration *)terminalConfig;

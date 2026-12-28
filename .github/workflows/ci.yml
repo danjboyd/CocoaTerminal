@@ -109,7 +109,7 @@ jobs:
       - name: Build
         run: |
           pacman -Q | grep -E 'gnustep|libobjc2|clang-[0-9]|libvterm'
-          cmake -S . -B build -G Ninja
+          cmake -S . -B build -G Ninja -DCOCOATERMINAL_BUILD_APP=ON
           cmake --build build
 
       - name: Test
@@ -118,6 +118,28 @@ jobs:
           # then waits 45 seconds for the server to quit.
           gdnc --auto </dev/null >/dev/null 2>&1 &
           ctest --test-dir build --timeout 150 --output-on-failure
+
+      # CocoaTerminal.app's launch test (app/LAUNCH-TEST-PLAN.md, L1 and L3-L11): real windows and shells on this
+      # throwaway runner, one attempt, every case timed; it lists and ends any process it started that outlives it.
+      - name: App launch test
+        if: success()
+        run: |
+          COT_SELFTEST_SHELL="$(cygpath -w /usr/bin/sh.exe)" COT_SELFTEST_STATE=build/app-selftest-state.txt \
+            timeout 300 ./build/CocoaTerminalAppSelfTest.exe || status=$?
+          # No result file, or one without its last line, fails the step whatever the exit code said.
+          test -s build/app-selftest-state.txt || { echo "no result file"; exit 1; }
+          cat build/app-selftest-state.txt
+          grep -qx 'RESULT PASS' build/app-selftest-state.txt || { echo "self-test failed (status ${status:-0})"; exit 1; }
+          exit ${status:-0}
+
+      - name: Keep the app launch test's results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-app-selftest
+          path: build/app-selftest-state.txt
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Keep the logs of a failure
         if: failure()

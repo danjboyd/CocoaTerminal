@@ -48,5 +48,18 @@
 - (NSArray<NSNumber *> *)takeDirtyRows;
 // -hyperlinkAtLine:column:, and where the link is (unchanged when there is none).
 - (NSURL *)hyperlinkAtLine:(NSUInteger)line column:(NSUInteger)column span:(cot::TerminalGrid::HyperlinkSpan *)span;
+// -findText:..., carrying on from a line given by its id (lineBase plus its number, which doesn't change as lines leave
+// the scrollback), all in one step on the terminal queue. fromLineId UINT64_MAX starts a new search from the end. A
+// start line that has left the scrollback carries on from the oldest line kept (downward) or the newest (upward, the
+// wrap). Gives the match's id and its number now.
+- (BOOL)findText:(NSString *)text
+      fromLineId:(std::uint64_t)fromLineId
+          column:(NSUInteger)column
+       backwards:(BOOL)backwards
+      ignoreCase:(BOOL)ignoreCase
+     matchLineId:(std::uint64_t *)matchLineId
+       matchLine:(NSUInteger *)matchLine
+     matchColumn:(NSUInteger *)matchColumn
+      matchWidth:(NSUInteger *)matchWidth;
 
 @end

@@ -202,7 +202,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
     [_session setDelegate:self];
     _baseFontSize = [[configuration theme] fontSize];
     _activeMouseButton = -1;
-    _findLine = NSNotFound;
+    _hasFindMatch = NO;
     _pendingDirtyRows = [[NSMutableIndexSet alloc] init];
     _paintedCursorRow = NSNotFound;
     _hoverRow = -1;
@@ -226,7 +226,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
     [_session setDelegate:self];
     _baseFontSize = [[[_session configuration] theme] fontSize];
     _activeMouseButton = -1;
-    _findLine = NSNotFound;
+    _hasFindMatch = NO;
     _pendingDirtyRows = [[NSMutableIndexSet alloc] init];
     _paintedCursorRow = NSNotFound;
     _hoverRow = -1;

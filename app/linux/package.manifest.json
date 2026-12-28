@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "profiles": ["gnustep-gui"],
+  "package": {
+    "id": "com.danjboyd.CocoaTerminal",
+    "name": "CocoaTerminal",
+    "version": "0.1.0",
+    "manufacturer": "Daniel Boyd",
+    "summary": "A small terminal built on the CocoaTerminal library",
+    "license": "LGPL-2.1-or-later"
+  },
+  "hostDependencies": {
+    "linux": { "aptPackages": ["libvterm-dev"] }
+  },
+  "pipeline": {
+    "build": { "command": "sh app/linux/build-app.sh" },
+    "stage": { "command": "sh app/linux/stage-app.sh dist/stage", "outputRoot": "dist/stage" }
+  },
+  "payload": {
+    "layoutVersion": 1,
+    "stageRoot": "dist/stage",
+    "appRoot": "app",
+    "runtimeRoot": "runtime",
+    "metadataRoot": "metadata"
+  },
+  "launch": {
+    "entryRelativePath": "app/CocoaTerminal.app/CocoaTerminal",
+    "workingDirectory": "app/CocoaTerminal.app",
+    "pathPrepend": ["runtime/bin", "runtime/System/Tools"],
+    "env": {
+      "LD_LIBRARY_PATH": {
+        "value": "{@runtimeRoot}/lib:{@runtimeRoot}/System/Library/Libraries",
+        "policy": "prepend"
+      }
+    }
+  },
+  "validation": {
+    "smoke": {
+      "enabled": true,
+      "kind": "staged-layout",
+      "requiredPaths": ["metadata/icons/app.png"]
+    }
+  },
+  "updates": { "enabled": false },
+  "backends": {
+    "msi": { "enabled": false },
+    "appimage": {
+      "enabled": true,
+      "desktopEntryName": "CocoaTerminal",
+      "iconRelativePath": "metadata/icons/app.png",
+      "gnustepConfig": { "systemRoot": "runtime/System" },
+      "smoke": { "mode": "launch-only" },
+      "validation": {
+        "runtimeClosure": "strict",
+        "requireLoaderSearchPath": true,
+        "allowedSystemLibraries": []
+      }
+    }
+  },
+  "compliance": {
+    "runtimeNotices": [
+      {
+        "name": "CocoaTerminal",
+        "version": "0.1.0",
+        "license": "LGPL-2.1-or-later",
+        "homepage": "https://github.com/danjboyd/CocoaTerminal",
+        "stageRelativePath": "metadata/licenses/CocoaTerminal-LGPL-2.1.txt"
+      },
+      {
+        "name": "libvterm",
+        "version": "0.3.3",
+        "license": "MIT",
+        "homepage": "https://www.leonerd.org.uk/code/libvterm/",
+        "stageRelativePath": "metadata/licenses/libvterm-copyright.txt"
+      }
+    ]
+  }
+}

@@ -53,7 +53,7 @@ add_library(CocoaTerminal
 )
 if(NOT WIN32)
   # The forkpty child's plan (Unix only; Windows starts the shell through ConPTY, src/COTConPTY.cpp).
-  target_sources(CocoaTerminal PRIVATE src/COTSpawnPlan.cpp)
+  target_sources(CocoaTerminal PRIVATE src/COTSpawnPlan.cpp src/COTHostEnvironment.cpp)
 endif()
 
 add_library(CocoaTerminal::CocoaTerminal ALIAS CocoaTerminal)
@@ -412,11 +412,19 @@ endif()
 
 if(COCOATERMINAL_BUILD_TESTS AND NOT WIN32)
   # Plain fork() children in a scratch dir (5 s alarm); no PTY/SSH/GUI/clipboard.
-  add_executable(CocoaTerminalSpawnTests tests/COTSpawnPlanTests.cpp src/COTSpawnPlan.cpp)
+  add_executable(CocoaTerminalSpawnTests tests/COTSpawnPlanTests.cpp src/COTSpawnPlan.cpp src/COTHostEnvironment.cpp)
   target_include_directories(CocoaTerminalSpawnTests PRIVATE src)
   target_compile_features(CocoaTerminalSpawnTests PRIVATE cxx_std_17)
   add_test(NAME CocoaTerminalSpawnTests COMMAND CocoaTerminalSpawnTests)
   set_tests_properties(CocoaTerminalSpawnTests PROPERTIES TIMEOUT 15)
+endif()
+
+if(COCOATERMINAL_BUILD_TESTS)
+  # Restoring the host environment for a shell started from an AppImage: plain strings, so it runs everywhere.
+  add_executable(CocoaTerminalHostEnvironmentTests tests/COTHostEnvironmentTests.cpp src/COTHostEnvironment.cpp)
+  target_include_directories(CocoaTerminalHostEnvironmentTests PRIVATE src)
+  target_compile_features(CocoaTerminalHostEnvironmentTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalHostEnvironmentTests COMMAND CocoaTerminalHostEnvironmentTests)
 endif()
 
 if(COCOATERMINAL_BUILD_TESTS)

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "COTSpawnPlan.h"
+#include "COTHostEnvironment.h"
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
+#include <set>
 #include <sys/stat.h>
 #include <unistd.h>
 #if defined(__linux__)
@@ -69,6 +71,21 @@ SpawnPlan SpawnPlan::Make(const std::vector<std::string> &command,
                                  [](const std::string &entry) { return IsWithheldVariable(NameOf(entry)); }),
                   plan.env_.end());
 
+  // Started from a gnustep-packager AppImage: give the shell the host's PATH, LD_LIBRARY_PATH and so on back, on the
+  // merged result, since the overrides usually hold a copy of the app's own environment (COTTerminalConfiguration).
+  // An override counts as the user's choice only when it differs from what the app inherited.
+  std::set<std::string> deliberate;
+  for (const auto &item : overrides) {
+    std::string inheritedEntry;
+    for (const auto &entry : inherited)
+      if (NameOf(entry) == item.first) inheritedEntry = entry;
+    if (inheritedEntry != item.first + "=" + item.second) deliberate.insert(item.first);
+  }
+  HostEnvironment host = RestoreHostEnvironment(plan.env_, deliberate);
+  plan.env_ = host.environment;
+
+  // An empty working directory means the parent's, which inside an AppImage is in its mount: use the host's instead.
+  // A host directory that has gone since is skipped rather than refusing to start the shell.
   if (!workingDirectory.empty()) {
     struct stat info;
     if (stat(workingDirectory.c_str(), &info) != 0 || !S_ISDIR(info.st_mode)) {
@@ -76,6 +93,9 @@ SpawnPlan SpawnPlan::Make(const std::vector<std::string> &command,
       return plan;
     }
     plan.cwd_ = workingDirectory;
+  } else if (host.applied && !host.workingDirectory.empty()) {
+    struct stat info;
+    if (stat(host.workingDirectory.c_str(), &info) == 0 && S_ISDIR(info.st_mode)) plan.cwd_ = host.workingDirectory;
   }
 
   const std::string &name = command[0];

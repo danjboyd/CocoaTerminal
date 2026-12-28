@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: LGPL-2.1-or-later. Placeholder icon for CocoaTerminal.app until a designed one exists. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect x="16" y="32" width="224" height="192" rx="20" fill="#1e1f24"/>
+  <rect x="16" y="32" width="224" height="36" rx="20" fill="#3a3c44"/>
+  <rect x="16" y="52" width="224" height="16" fill="#3a3c44"/>
+  <path d="M56 108 L96 136 L56 164" fill="none" stroke="#d8dee9" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="112" y="156" width="72" height="14" rx="7" fill="#d8dee9"/>
+</svg>

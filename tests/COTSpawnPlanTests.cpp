@@ -173,6 +173,53 @@ int main() {
     if (leaky >= 0) close(leaky);
   }
 
+  // 9. Started from a gnustep-packager AppImage (launch contract v0.1.22): the final merged environment gets the host's
+  //    values back, including AppImage values that arrive a second time through the overrides (the configuration's
+  //    copy of the app's environment); an override that differs from the inherited value is the user's and is kept.
+  //    No fork: the plan's environment and working directory are checked directly.
+  {
+    auto Has = [](const SpawnPlan &p, const std::string &e) {
+      for (const auto &x : p.environment()) if (x == e) return true;
+      return false;
+    };
+    auto HasName = [](const SpawnPlan &p, const std::string &n) {
+      for (const auto &x : p.environment()) if (x.compare(0, n.size() + 1, n + "=") == 0) return true;
+      return false;
+    };
+    const std::vector<std::string> inherited = {
+        "PATH=/mnt/app/runtime/bin:/usr/bin", "LD_LIBRARY_PATH=/mnt/app/runtime/lib", "EDITOR=vi",
+        "GP_HOST_VARS=PATH LD_LIBRARY_PATH EDITOR", "GP_HOST_PATH=/usr/bin", "GP_HOST_UNSET=LD_LIBRARY_PATH",
+        "GP_HOST_PWD=" + dir, "APPDIR=/mnt/app", "OWD=" + dir};
+    // The configuration's copy: the same values as inherited, plus TERM and one deliberate EDITOR.
+    std::vector<std::pair<std::string, std::string>> overrides = {
+        {"PATH", "/mnt/app/runtime/bin:/usr/bin"}, {"LD_LIBRARY_PATH", "/mnt/app/runtime/lib"},
+        {"GP_HOST_PATH", "/usr/bin"}, {"EDITOR", "nano"}, {"TERM", "xterm-256color"}};
+    SpawnPlan plan = SpawnPlan::Make({"sh"}, inherited, overrides, "");
+    EXPECT(plan.ok(), "AppImage plan: " << plan.problem());
+    EXPECT(Has(plan, "PATH=/usr/bin"), "AppImage: host PATH restored despite the override copy");
+    EXPECT(!HasName(plan, "LD_LIBRARY_PATH"), "AppImage: LD_LIBRARY_PATH unset despite the override copy");
+    EXPECT(Has(plan, "EDITOR=nano"), "AppImage: deliberate override kept");
+    EXPECT(Has(plan, "TERM=xterm-256color"), "AppImage: TERM kept");
+    EXPECT(!HasName(plan, "GP_HOST_VARS") && !HasName(plan, "GP_HOST_PATH") && !HasName(plan, "APPDIR") &&
+               !HasName(plan, "OWD"), "AppImage: launcher variables removed");
+    EXPECT(plan.workingDirectory() == dir, "AppImage: empty working directory becomes GP_HOST_PWD");
+    EXPECT(!plan.executable().empty() && plan.executable().compare(0, 9, "/mnt/app/") != 0,
+           "AppImage: sh resolved on the restored PATH");
+
+    // An explicit working directory wins over GP_HOST_PWD; a GP_HOST_PWD that is gone is skipped, not fatal.
+    SpawnPlan chosen = SpawnPlan::Make({"/bin/sh"}, inherited, {}, "/");
+    EXPECT(chosen.ok() && chosen.workingDirectory() == "/", "AppImage: chosen working directory kept");
+    std::vector<std::string> gone = inherited;
+    for (auto &e : gone) if (e.compare(0, 12, "GP_HOST_PWD=") == 0) e = "GP_HOST_PWD=" + dir + "/no-such-dir";
+    SpawnPlan skipped = SpawnPlan::Make({"/bin/sh"}, gone, {}, "");
+    EXPECT(skipped.ok() && skipped.workingDirectory().empty(), "AppImage: missing GP_HOST_PWD skipped");
+
+    // Not from an AppImage: the same look-alike names pass through as before (APPDIR is an ordinary variable then).
+    SpawnPlan plain = SpawnPlan::Make({"/bin/sh"}, {"PATH=/usr/bin", "APPDIR=/opt/x", "LD_LIBRARY_PATH=/l"}, {}, "");
+    EXPECT(plain.ok() && Has(plain, "APPDIR=/opt/x") && Has(plain, "LD_LIBRARY_PATH=/l") &&
+               plain.workingDirectory().empty(), "no AppImage: environment and directory unchanged");
+  }
+
   unlink((dir + "/cot-probe-685").c_str()); unlink((dir + "/not-exec").c_str());
   unlink((dir + "/goes-away").c_str()); rmdir(dir.c_str());
   alarm(0);

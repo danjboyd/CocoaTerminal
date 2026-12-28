@@ -1,0 +1,13 @@
+{
+  ApplicationName = "CocoaTerminal";
+  ApplicationDescription = "A small terminal built on the CocoaTerminal library";
+  ApplicationRelease = "0.1.0";
+  CFBundleIdentifier = "com.danjboyd.CocoaTerminal";
+  CFBundleName = "CocoaTerminal";
+  CFBundleExecutable = "CocoaTerminal";
+  NSExecutable = "CocoaTerminal";
+  NSPrincipalClass = "NSApplication";
+  NSIcon = "CocoaTerminal.png";
+  Copyright = "Copyright (C) 2026 Daniel Boyd";
+  CopyrightDescription = "LGPL-2.1-or-later";
+}

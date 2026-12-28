@@ -25,6 +25,12 @@
 #include <string>
 
 // The stand-in pasteboard: keeps what Copy writes.
+// The replaced method's own type encoding: BOOL is signed char on some platforms and unsigned char on others, and
+// libobjc2's typed selectors ignore a replacement registered under the wrong types.
+static const char *OriginalTypes(Class cls, SEL sel) {
+  return method_getTypeEncoding(class_getInstanceMethod(cls, sel));
+}
+
 static NSString *copied;
 static int pasteboardWrites;
 @interface COTSpyPasteboard : NSObject
@@ -49,10 +55,11 @@ static id generalPasteboard(id self, SEL _cmd) {
   (void)_cmd;
   return spyPasteboard;
 }
+static BOOL copyAllowed = YES;
 static BOOL allowCopy(id self, SEL _cmd) {
   (void)self;
   (void)_cmd;
-  return YES;
+  return copyAllowed;
 }
 
 static void drain(COTTerminalSession *session) {
@@ -170,9 +177,24 @@ int main() {
   [NSApplication sharedApplication];
   spyPasteboard = [[COTSpyPasteboard alloc] init];
   class_replaceMethod(object_getClass([NSPasteboard class]), @selector(generalPasteboard), (IMP)generalPasteboard,
-                      "@@:");
-  class_replaceMethod([COTTerminalSession class], @selector(allowsLocalCopy), (IMP)allowCopy, "c@:");
+                      OriginalTypes(object_getClass([NSPasteboard class]), @selector(generalPasteboard)));
+  class_replaceMethod([COTTerminalSession class], @selector(allowsLocalCopy), (IMP)allowCopy, OriginalTypes([COTTerminalSession class], @selector(allowsLocalCopy)));
 
+  {  // I0, control: the replacements are the methods a message actually reaches (the stub's answer flips with its flag).
+    COTTerminalView *view = makeView(1000);
+    copyAllowed = NO;
+    BOOL off = [[view session] allowsLocalCopy];
+    copyAllowed = YES;
+    BOOL on = [[view session] allowsLocalCopy];
+    BOOL spy = [NSPasteboard generalPasteboard] == spyPasteboard;
+    if (off || !on || !spy) {
+      std::printf("FAIL I0 control, replacements reached: allowsLocalCopy off=%d on=%d, generalPasteboard spy=%d\n", off, on,
+                  spy);
+      ++controlFailures;
+    } else {
+      std::printf("ok   I0 control, replacements reached\n");
+    }
+  }
   {  // K1: nothing changes; the selection and Copy still work.
     COTTerminalView *view = makeView(1000);
     selectRow(view, 1);

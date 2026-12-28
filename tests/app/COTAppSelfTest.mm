@@ -44,6 +44,7 @@
 
 #if defined(_WIN32)
 #include <windows.h>
+#include <tlhelp32.h>  // only to describe a survivor; nothing is ended by pid
 #else
 #include <signal.h>
 #include <unistd.h>
@@ -78,11 +79,16 @@ static void Record(const char *raw) {
   std::fprintf(stderr, "[selftest] %s\n", line);
 }
 
+static std::string JobSummary();
+
 static void Case(const char *name, BOOL ok, NSString *detail) {
   char line[1024];
   std::snprintf(line, sizeof line, "CASE %s %s %s", name, ok ? "PASS" : "FAIL", detail ? [detail UTF8String] : "");
   Record(line);
   if (!ok) ++failed;
+  // What the run's job holds after each case: which processes (and consoles) each window brought, and when they went.
+  std::string job = "JOB after " + std::string(name) + ": " + JobSummary();
+  Record(job.c_str());
 }
 
 #pragma mark - Processes
@@ -113,6 +119,39 @@ static BOOL MakeRunJob() {
   return AssignProcessToJobObject(runJob, GetCurrentProcess());
 }
 
+// The parent's pid and the seconds since the process started, for a survivor's line.
+static std::string Lineage(unsigned long pid) {
+  unsigned long parent = 0;
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap != INVALID_HANDLE_VALUE) {
+    PROCESSENTRY32 entry;
+    entry.dwSize = sizeof entry;
+    for (BOOL more = Process32First(snap, &entry); more; more = Process32Next(snap, &entry)) {
+      if (entry.th32ProcessID == pid) parent = entry.th32ParentProcessID;
+    }
+    CloseHandle(snap);
+  }
+  double age = -1;
+  HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+  if (h != NULL) {
+    FILETIME created, exited, kernel, user, now;
+    if (GetProcessTimes(h, &created, &exited, &kernel, &user)) {
+      GetSystemTimeAsFileTime(&now);
+      ULARGE_INTEGER a, b;
+      a.LowPart = created.dwLowDateTime;
+      a.HighPart = created.dwHighDateTime;
+      b.LowPart = now.dwLowDateTime;
+      b.HighPart = now.dwHighDateTime;
+      age = (double)(b.QuadPart - a.QuadPart) / 1e7;
+    }
+    CloseHandle(h);
+  }
+  char text[96];
+  std::snprintf(text, sizeof text, " parent=%lu%s age=%.1fs", parent,
+                parent == GetCurrentProcessId() ? "(self-test)" : "", age);
+  return text;
+}
+
 static std::string ImageName(unsigned long pid) {
   std::string name = "?";
   HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
@@ -130,7 +169,8 @@ static std::string ImageName(unsigned long pid) {
 }
 #endif
 
-static BOOL IsDaemon(const std::string &name) {
+static BOOL IsDaemon(const std::string &described) {
+  std::string name = described.substr(0, described.find(' '));
   return name == "gdnc.exe" || name == "gpbs.exe" || name == "gdomap.exe" || name == "gdnc" || name == "gpbs";
 }
 
@@ -147,7 +187,7 @@ static std::map<unsigned long, std::string> Survivors() {
     if (QueryInformationJobObject(runJob, JobObjectBasicProcessIdList, &ids, sizeof ids, NULL)) {
       for (DWORD i = 0; i < ids.list.NumberOfProcessIdsInList; ++i) {
         unsigned long pid = (unsigned long)ids.list.ProcessIdList[i];
-        if (pid != GetCurrentProcessId()) alive[pid] = ImageName(pid);
+        if (pid != GetCurrentProcessId()) alive[pid] = ImageName(pid) + Lineage(pid);
       }
     }
   }
@@ -159,6 +199,18 @@ static std::map<unsigned long, std::string> Survivors() {
   return alive;
 }
 
+// The job's processes counted by image name ("conhost.exe x2, sh.exe x2").
+static std::string JobSummary() {
+  std::map<std::string, int> counts;
+  for (auto &entry : Survivors()) counts[entry.second.substr(0, entry.second.find(' '))]++;
+  std::string text;
+  for (auto &entry : counts) {
+    if (!text.empty()) text += ", ";
+    text += entry.first + " x" + std::to_string(entry.second);
+  }
+  return text.empty() ? "nothing" : text;
+}
+
 // Waits up to five seconds for the run's processes to go, then reports what's left. The number left that fail the
 // run (everything but GNUstep daemons).
 static size_t ReportSurvivors() {
@@ -168,7 +220,13 @@ static size_t ReportSurvivors() {
     size_t failing = 0;
     for (auto &entry : alive) failing += IsDaemon(entry.second) ? 0 : 1;
     if (failing == 0) break;
-    [NSThread sleepForTimeInterval:0.1];
+    // On the main thread the run loop keeps turning while it waits, so a teardown that needs it can finish: a survivor
+    // then isn't an artifact of the test holding the main thread.
+    if ([NSThread isMainThread]) {
+      [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    } else {
+      [NSThread sleepForTimeInterval:0.1];
+    }
     alive = Survivors();
   }
   size_t failing = 0;
@@ -226,7 +284,11 @@ static void Type(COTTerminalView *view, NSString *text) {
 }
 
 // A key as GNUstep delivers it. On GNUstep the Ctrl key arrives as Command; the menu's shortcuts are Command+Shift.
+// GNUstep offers a key event to the key window first (-[NSApplication sendEvent:]), so the target is made key first.
 static void Key(NSWindow *window, NSString *characters, NSString *base, NSUInteger modifiers) {
+  [window makeKeyAndOrderFront:nil];
+  [window makeFirstResponder:[window contentView]];
+  WaitFor(2, ^BOOL { return [NSApp keyWindow] == window; });
   NSEvent *event = [NSEvent keyEventWithType:NSKeyDown
                                     location:NSZeroPoint
                                modifierFlags:modifiers
@@ -238,6 +300,40 @@ static void Key(NSWindow *window, NSString *characters, NSString *base, NSUInteg
                                    isARepeat:NO
                                      keyCode:0];
   [NSApp sendEvent:event];
+}
+
+// The last line of a view's screen that isn't blank (the prompt line, when the shell is waiting).
+static NSString *LastLine(COTTerminalView *view) {
+  NSString *last = @"";
+  for (NSString *line in [[view session] visibleLines]) {
+    NSString *trimmed = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    if ([trimmed length] > 0) last = trimmed;
+  }
+  return last;
+}
+
+// Proves a key typed at this window reaches this window's shell, from a clean prompt: the prompt line is emptied
+// (^U) and must read just "P>", then a marker new to this case is typed key by key through the window and must appear
+// on that prompt line, then it is emptied again and must read "P>" before the case types any command (so the marker,
+// which starts with "#", can't turn the next command into a comment). Recorded as a ROUTE line.
+static BOOL RouteReaches(const char *name, NSWindow *window, COTTerminalView *view) {
+  static unsigned routeCount = 0;  // a new marker each time, and the same ones every run
+  NSString *marker = [NSString stringWithFormat:@"#route-%s-%u", name, ++routeCount];
+  Type(view, @"\x15");
+  BOOL clean = WaitFor(5, ^BOOL { return [LastLine(view) isEqualToString:@"P>"]; });
+  for (NSUInteger i = 0; i < [marker length]; ++i) {
+    NSString *ch = [marker substringWithRange:NSMakeRange(i, 1)];
+    Key(window, ch, ch, 0);
+  }
+  NSString *expected = [@"P> " stringByAppendingString:marker];
+  BOOL arrived = WaitFor(3, ^BOOL { return [LastLine(view) isEqualToString:expected]; });
+  Type(view, @"\x15");
+  BOOL cleared = WaitFor(3, ^BOOL { return [LastLine(view) isEqualToString:@"P>"]; });
+  char line[200];
+  std::snprintf(line, sizeof line, "ROUTE %s %s (clean prompt before: %d, cleared after: %d, key window is the target: %d)",
+                name, arrived ? "ok" : "NOT DELIVERED", clean, cleared, [NSApp keyWindow] == window);
+  Record(line);
+  return clean && arrived && cleared;
 }
 
 static const NSUInteger kMenuModifiers =
@@ -342,20 +438,22 @@ static unsigned long ReportedPid(COTTerminalView *view) {
   {
     COTTerminalView *view = [first terminalView];
     NSInteger changeCount = [[NSPasteboard generalPasteboard] changeCount];
+    BOOL routed = RouteReaches("L7", [first window], view);
     Type(view, @"sleep 100; echo SLEPT\r");
     Spin(1.0);
     Key([first window], @"\x03", @"c", NSEventModifierFlagControl);
     Type(view, @"echo AFTER-$((6*7))\r");
     BOOL interrupted = WaitFor(5, ^BOOL { return ScreenHas(view, @"AFTER-42"); });
-    BOOL slept = ScreenHas(view, @"SLEPT");
     BOOL copied = [[NSPasteboard generalPasteboard] changeCount] != changeCount;
-    Case("L7", interrupted && !copied, [NSString stringWithFormat:@"after=%d copied=%d slept-line=%d (bash prints it "
-                                                                  @"after ^C only with ';')", interrupted, copied, slept]);
+    Case("L7", routed && interrupted && !copied,
+         [NSString stringWithFormat:@"routed=%d after=%d copied=%d", routed, interrupted, copied]);
+    if (!interrupted) Type(view, @"\x03");  // so a stuck sleep doesn't hold up the cases after this one
   }
 
   // L8: select a word, Copy and Paste with the shortcuts: it's typed once and the selection is gone.
   {
     COTTerminalView *view = [first terminalView];
+    BOOL routed = RouteReaches("L8", [first window], view);
     Type(view, @"clear; echo WORD-ABC\r");
     BOOL shown = WaitFor(5, ^BOOL { return ScreenHas(view, @"WORD-ABC"); });
     NSArray *lines = [[view session] visibleLines];
@@ -380,9 +478,9 @@ static unsigned long ReportedPid(COTTerminalView *view) {
       return count >= 2;  // the echo's output, and the pasted word on the prompt line
     });
     BOOL cleared = [[view selectedText] length] == 0;
-    Case("L8", shown && [selected isEqualToString:@"WORD-ABC"] && [clip isEqualToString:@"WORD-ABC"] && pasted && cleared,
-         [NSString stringWithFormat:@"selected=%@ clipboard=%@ pasted=%d selection-cleared=%d", selected, clip, pasted,
-                                    cleared]);
+    Case("L8", routed && shown && [selected isEqualToString:@"WORD-ABC"] && [clip isEqualToString:@"WORD-ABC"] && pasted && cleared,
+         [NSString stringWithFormat:@"routed=%d selected=%@ clipboard=%@ pasted=%d selection-cleared=%d", routed, selected,
+                                    clip, pasted, cleared]);
     [selected release];
     Type(view, @"\x15");  // ^U: drop the pasted word from the prompt line
   }
@@ -391,6 +489,7 @@ static unsigned long ReportedPid(COTTerminalView *view) {
   // lines differ only in case, so the selected text says which line each search landed on.
   {
     COTTerminalView *view = [first terminalView];
+    BOOL routed = RouteReaches("L9", [first window], view);
     Type(view, @"clear; echo find-a; echo FIND-b\r");
     WaitFor(5, ^BOOL { return ScreenHas(view, @"FIND-b") && ScreenHas(view, @"P> "); });
     Key([first window], @"F", @"f", kMenuModifiers);
@@ -401,8 +500,8 @@ static unsigned long ReportedPid(COTTerminalView *view) {
     BOOL found2 = [view findPrevious:@"find-"];
     NSString *two = [[[view selectedText] copy] autorelease];
     [view hideFindBar];
-    Case("L9", bar && found1 && found2 && [one isEqualToString:@"FIND-"] && [two isEqualToString:@"find-"],
-         [NSString stringWithFormat:@"bar=%d first=%@ second=%@ (want FIND- then find-)", bar, one, two]);
+    Case("L9", routed && bar && found1 && found2 && [one isEqualToString:@"FIND-"] && [two isEqualToString:@"find-"],
+         [NSString stringWithFormat:@"routed=%d bar=%d first=%@ second=%@ (want FIND- then find-)", routed, bar, one, two]);
   }
 
   // L10: a saved config changes open windows within 3 s, and a new window uses it.
@@ -430,8 +529,10 @@ static unsigned long ReportedPid(COTTerminalView *view) {
       if ([[[[c terminalView] session] configuration] theme].fontSize != 21.0) unchanged = NO;
     }
     NSString *error = [[self configStore] lastError];
-    Case("L11", unchanged && [error rangeOfString:@"line 3"].location != NSNotFound,
-         [NSString stringWithFormat:@"unchanged=%d error=%@", unchanged, error]);
+    NSUInteger shellLines = [[_shellSection componentsSeparatedByString:@"\n"] count] - 1;
+    NSString *badLine = [NSString stringWithFormat:@"line %lu:", (unsigned long)(shellLines + 3)];
+    Case("L11", unchanged && [error rangeOfString:badLine].location != NSNotFound,
+         [NSString stringWithFormat:@"unchanged=%d want %@ error=%@", unchanged, badLine, error]);
   }
 
   // L4: close one window from the menu action and one with its shortcut: their shells end within 5 s, the rest stay.
@@ -513,6 +614,19 @@ int main(int argc, const char *argv[]) {
     Record("SETUP FAIL no job object for the run: teardown couldn't be measured");
     Record("RESULT FAIL");
     return 1;
+  }
+#endif
+
+#if defined(_WIN32)
+  {  // Whether this test owns a console itself, and who shares it: a console made for it at start is not in the job.
+    DWORD shared[16];
+    DWORD count = GetConsoleProcessList(shared, 16);
+    char line[160];
+    std::snprintf(line, sizeof line, "CONSOLE own=%d processes-attached=%lu", GetConsoleWindow() != NULL,
+                  (unsigned long)count);
+    Record(line);
+    std::string job = "JOB at start: " + JobSummary();
+    Record(job.c_str());
   }
 #endif
 

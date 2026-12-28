@@ -23,6 +23,12 @@
 #include <string>
 
 // The stand-in pasteboard: what Paste reads, and what Copy writes.
+// The replaced method's own type encoding: BOOL is signed char on some platforms and unsigned char on others, and
+// libobjc2's typed selectors ignore a replacement registered under the wrong types.
+static const char *OriginalTypes(Class cls, SEL sel) {
+  return method_getTypeEncoding(class_getInstanceMethod(cls, sel));
+}
+
 static NSString *clipboard;  // what -stringForType: gives (nil: nothing)
 static int clipboardReads;
 static NSString *copied;
@@ -55,10 +61,11 @@ static id generalPasteboard(id self, SEL _cmd) {
   return spyPasteboard;
 }
 static BOOL allowed = YES;
+static BOOL copyAllowed = YES;
 static BOOL allowYes(id self, SEL _cmd) {
   (void)self;
   (void)_cmd;
-  return YES;
+  return copyAllowed;
 }
 static BOOL allowInput(id self, SEL _cmd) {
   (void)self;
@@ -187,11 +194,31 @@ int main() {
   sent = [[NSMutableData alloc] init];
   spyPasteboard = [[COTPasteSpyPasteboard alloc] init];
   class_replaceMethod(object_getClass([NSPasteboard class]), @selector(generalPasteboard), (IMP)generalPasteboard,
-                      "@@:");
-  class_replaceMethod([COTTerminalSession class], @selector(allowsLocalCopy), (IMP)allowYes, "c@:");
-  class_replaceMethod([COTTerminalSession class], @selector(allowsInput), (IMP)allowInput, "c@:");
-  class_replaceMethod([COTTerminalSession class], @selector(sendInput:), (IMP)recordInput, "v@:@");
+                      OriginalTypes(object_getClass([NSPasteboard class]), @selector(generalPasteboard)));
+  class_replaceMethod([COTTerminalSession class], @selector(allowsLocalCopy), (IMP)allowYes, OriginalTypes([COTTerminalSession class], @selector(allowsLocalCopy)));
+  class_replaceMethod([COTTerminalSession class], @selector(allowsInput), (IMP)allowInput, OriginalTypes([COTTerminalSession class], @selector(allowsInput)));
+  class_replaceMethod([COTTerminalSession class], @selector(sendInput:), (IMP)recordInput, OriginalTypes([COTTerminalSession class], @selector(sendInput:)));
 
+  {  // I0, control: each replacement is what a message actually reaches (its answer follows the test's flag).
+    reset();
+    COTTerminalView *view = makeView();
+    COTTerminalSession *session = [view session];
+    copyAllowed = NO;
+    allowed = NO;
+    BOOL copyOff = [session allowsLocalCopy], inputOff = [session allowsInput];
+    copyAllowed = YES;
+    allowed = YES;
+    BOOL copyOn = [session allowsLocalCopy], inputOn = [session allowsInput];
+    [session sendInput:[@"I0" dataUsingEncoding:NSUTF8StringEncoding]];
+    BOOL recorded = [sent isEqualToData:[@"I0" dataUsingEncoding:NSUTF8StringEncoding]];
+    BOOL spy = [NSPasteboard generalPasteboard] == spyPasteboard;
+    BOOL ok = !copyOff && copyOn && !inputOff && inputOn && recorded && spy;
+    std::printf("%s I0 control, replacements reached: allowsLocalCopy off=%d on=%d, allowsInput off=%d on=%d, "
+                "sendInput recorded=%d, generalPasteboard spy=%d\n", ok ? "ok  " : "FAIL", copyOff, copyOn, inputOff,
+                inputOn, recorded, spy);
+    if (!ok) ++controlFailures;
+    reset();
+  }
   {  // K0: nothing happens; the selection and Copy work.
     reset();
     COTTerminalView *view = makeView();

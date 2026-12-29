@@ -110,35 +110,25 @@ static COTTerminalView *makeView(NSUInteger scrollbackLimit) {
   return view;
 }
 
-// Diagnostic only (lead #8803267): what a snapshot holds, read through the runtime's ivar offsets as drain() reads the
-// queue. Prints each row's text, the cursor, the screen, topLineId, screenGeneration, moveCount and each row's move
-// stamp. Returns row `row`'s text with trailing blanks dropped.
+// Row `row` of the current snapshot, trailing blanks dropped, and whether it's the alternate screen: read through the
+// runtime's ivar offsets, as drain() reads the queue (the test has no internal headers).
 template <typename T> static const T &snapshotField(id snapshot, const char *name) {
   Ivar ivar = class_getInstanceVariable(object_getClass(snapshot), name);
   if (ivar == NULL) {
-    std::printf("     (no ivar %s)\n", name);
-    std::exit(3);
+    std::printf("no ivar %s in the snapshot\n", name);
+    std::exit(2);
   }
   return *(const T *)((const char *)snapshot + ivar_getOffset(ivar));
 }
-static std::string dumpSnapshot(const char *label, COTTerminalView *view, std::size_t row) {
-  id snapshot = [[view session] currentSnapshot];
-  const std::vector<std::string> &lines = snapshotField<std::vector<std::string>>(snapshot, "lines");
-  const std::vector<std::uint64_t> &stamps = snapshotField<std::vector<std::uint64_t>>(snapshot, "moveStamps");
-  std::printf("     [%s] alternate %d  cursor %lu,%lu  topLineId %llu  screenGeneration %llu  moveCount %llu\n", label,
-              (int)snapshotField<BOOL>(snapshot, "usingAlternateScreen"),
-              (unsigned long)snapshotField<NSUInteger>(snapshot, "cursorRow"),
-              (unsigned long)snapshotField<NSUInteger>(snapshot, "cursorColumn"),
-              (unsigned long long)snapshotField<std::uint64_t>(snapshot, "topLineId"),
-              (unsigned long long)snapshotField<std::uint64_t>(snapshot, "screenGeneration"),
-              (unsigned long long)snapshotField<std::uint64_t>(snapshot, "moveCount"));
-  for (std::size_t i = 0; i < lines.size(); ++i) {
-    std::printf("       row %lu \"%s\"  stamp %llu\n", (unsigned long)i, lines[i].c_str(),
-                i < stamps.size() ? (unsigned long long)stamps[i] : 0ULL);
-  }
+static std::string rowText(COTTerminalView *view, std::size_t row) {
+  const std::vector<std::string> &lines =
+      snapshotField<std::vector<std::string>>([[view session] currentSnapshot], "lines");
   std::string text = row < lines.size() ? lines[row] : std::string();
   while (!text.empty() && text.back() == ' ') text.pop_back();
   return text;
+}
+static BOOL onAlternateScreen(COTTerminalView *view) {
+  return snapshotField<BOOL>([[view session] currentSnapshot], "usingAlternateScreen");
 }
 
 static int failures = 0;
@@ -147,8 +137,9 @@ static int knownLimits = 0;
 
 // Reads -selectedText and Copy. Right: the selected text from both, or nothing from both with the pasteboard untouched
 // (the selection was dropped). A control must give the selected text.
+// mustDrop: the selected text is gone (erased), so only a dropped selection is right.
 static void check(const char *name, BOOL control, COTTerminalView *view, const std::string &selected,
-                  BOOL known = NO) {
+                  BOOL known = NO, BOOL mustDrop = NO) {
   [copied release];
   copied = nil;
   pasteboardWrites = 0;
@@ -157,7 +148,7 @@ static void check(const char *name, BOOL control, COTTerminalView *view, const s
   std::string copy = copied ? tidy(copied) : std::string();
   BOOL kept = text == selected && copy == selected && pasteboardWrites == 1;
   BOOL dropped = text.empty() && pasteboardWrites == 0;
-  BOOL right = control ? kept : (kept || dropped);
+  BOOL right = control ? kept : (mustDrop ? dropped : (kept || dropped));
   std::printf("%s %s: selected \"%s\"  selectedText \"%s\"  Copy \"%s\" (pasteboard writes %d)\n",
               right ? "PASS" : (known ? "KNOWN LIMIT" : "FAIL"), name, selected.c_str(), text.c_str(), copy.c_str(),
               pasteboardWrites);
@@ -277,38 +268,58 @@ int main() {
     feed([view session], @"\033[H\033M");
     check("S3 alternate screen scrolls back", NO, view, "BBB");
   }
-  {  // D1 (diagnostic, lead #8803267): the rows before and after ?1049h sent again on the alternate screen. Not a
-     // verdict: K4 below gives that, unchanged.
-    COTTerminalView *view = makeView(1000);
-    feed([view session], @"\033[?1049h\033[H\033[2JAAA\r\nBBB\r\nCCC");
-    std::string before = dumpSnapshot("D1 after the first ?1049h and AAA/BBB/CCC", view, 1);
-    std::printf("     D1 row 1 after the first ?1049h: \"%s\" (%s)\n", before.c_str(),
-                before == "BBB" ? "BBB as expected" : "NOT BBB");
-    feed([view session], @"\033[?1049h");
-    std::string after = dumpSnapshot("D1 after ?1049h again", view, 1);
-    std::printf("     D1 row 1 after ?1049h again: \"%s\" (%s)\n", after.c_str(),
-                after == before ? "unchanged" : (after.empty() ? "erased" : "changed"));
-  }
-  {  // D2 (diagnostic, lead #8803267): ?1049l sent on the main screen, which is already showing.
-    COTTerminalView *view = makeView(1000);
-    std::string before = dumpSnapshot("D2 main screen", view, 1);
-    feed([view session], @"\033[?1049l");
-    std::string after = dumpSnapshot("D2 after ?1049l on the main screen", view, 1);
-    std::printf("     D2 row 1: before \"%s\", after \"%s\" (%s)\n", before.c_str(), after.c_str(),
-                after == before ? "unchanged" : (after.empty() ? "erased" : "changed"));
-  }
   {  // K7: a control: ?1049l on the main screen, which is already showing, keeps a selection.
     COTTerminalView *view = makeView(1000);
     selectRow(view, 1);
     feed([view session], @"\033[?1049l");
     check("K7 control, main screen reset again", YES, view, "L10");
   }
-  {  // K4: ?1049h sent again while already on the alternate screen; the rows don't change.
+  {  // K4: ?1049h sent again while already on the alternate screen. libvterm erases the alternate screen on every set,
+     // showing or not (the diagnostic at 89dfd60 saw all four rows blank), so the selection must go, with nothing
+     // copied: the erase is asserted first, or the case would prove nothing.
     COTTerminalView *view = makeView(1000);
     feed([view session], @"\033[?1049h\033[H\033[2JAAA\r\nBBB\r\nCCC");
+    std::string before = rowText(view, 1);
     selectRow(view, 1);
     feed([view session], @"\033[?1049h");
-    check("K4 alternate screen set again", YES, view, "BBB");
+    std::string after = rowText(view, 1);
+    if (before != "BBB" || !after.empty()) {
+      std::printf("FAIL K4 setup: row 1 \"%s\" before ?1049h again, \"%s\" after (expected BBB, then erased)\n",
+                  before.c_str(), after.c_str());
+      ++controlFailures;
+    } else {
+      std::printf("     (K4 row 1 \"BBB\" before ?1049h again, erased after)\n");
+      check("K4 alternate screen set again (erases it)", NO, view, "BBB", NO, YES);
+    }
+  }
+  // E47, E1047: the other modes that switch to the alternate screen, set again while it's showing. Whatever libvterm
+  // does to the rows decides the right answer: erased, the selection must go; unchanged, it must stay (a selection
+  // dropped over unchanged text is over-invalidation, reported as a control failure).
+  for (int mode : {47, 1047}) {
+    COTTerminalView *view = makeView(1000);
+    feed([view session], [NSString stringWithFormat:@"\033[?%dh\033[H\033[2JAAA\r\nBBB\r\nCCC", mode]);
+    char name[64];
+    if (!onAlternateScreen(view) || rowText(view, 1) != "BBB") {
+      std::printf("     (E%d: ?%dh doesn't switch to the alternate screen here; row 1 \"%s\"; not checked)\n", mode, mode,
+                  rowText(view, 1).c_str());
+      continue;
+    }
+    selectRow(view, 1);
+    feed([view session], [NSString stringWithFormat:@"\033[?%dh", mode]);
+    std::string after = rowText(view, 1);
+    BOOL erased = after.empty();
+    std::printf("     (E%d row 1 after ?%dh again: \"%s\", %s)\n", mode, mode, after.c_str(),
+                erased ? "erased" : (after == "BBB" ? "unchanged" : "changed"));
+    if (erased) {
+      std::snprintf(name, sizeof name, "E%d alternate screen set again (erases it)", mode);
+      check(name, NO, view, "BBB", NO, YES);
+    } else if (after == "BBB") {
+      std::snprintf(name, sizeof name, "E%d control, alternate screen set again (unchanged)", mode);
+      check(name, YES, view, "BBB");
+    } else {
+      std::snprintf(name, sizeof name, "E%d alternate screen set again (changed)", mode);
+      check(name, NO, view, "BBB");
+    }
   }
   {  // K5: a region below the selection scrolls.
     COTTerminalView *view = makeView(1000);

@@ -138,9 +138,8 @@ int main() {
   NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
   [NSApplication sharedApplication];
   spyPasteboard = [[COTSpyPasteboard alloc] init];
-  class_replaceMethod(object_getClass([NSPasteboard class]), @selector(generalPasteboard), (IMP)generalPasteboard,
-                      "@@:");
-  class_replaceMethod([COTTerminalSession class], @selector(allowsLocalCopy), (IMP)allowCopy, "c@:");
+  method_setImplementation(class_getClassMethod([NSPasteboard class], @selector(generalPasteboard)), (IMP)generalPasteboard);
+  method_setImplementation(class_getInstanceMethod([COTTerminalSession class], @selector(allowsLocalCopy)), (IMP)allowCopy);
 
   {  // K1: nothing changes; the selection and Copy still work.
     COTTerminalView *view = makeView(1000);
@@ -198,6 +197,67 @@ int main() {
     [[view session] scrollToBottom];
     drain([view session]);
     check("W5 select all, then snap", NO, view, "L06\nL07\nL08\nL09");
+  }
+
+  {  // W6: the selected row is rewritten in place (a progress bar); nothing scrolls.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 1);
+    feed([view session], @"\033[2;1HNEW\033[4;4H");
+    check("W6 rewritten in place", NO, view, "L10");
+  }
+  {  // W7: a full-screen program redraws the selected row on the alternate screen.
+    COTTerminalView *view = makeView(1000);
+    feed([view session], @"\033[?1049h\033[H\033[2JAAA\r\nBBB\r\nCCC");
+    selectRow(view, 1);
+    feed([view session], @"\033[2;1HNEW");
+    check("W7 full-screen redraw", NO, view, "BBB");
+  }
+  {  // K3: another row is rewritten; the selected one isn't.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 1);
+    feed([view session], @"\033[3;1HNEW\033[4;4H");
+    check("K3 control, another row rewritten", YES, view, "L10");
+  }
+
+  {  // S1: the alternate screen scrolls (a pager): no line reaches the scrollback.
+    COTTerminalView *view = makeView(1000);
+    feed([view session], @"\033[?1049h\033[H\033[2JAAA\r\nBBB\r\nCCC\r\nDDD");
+    selectRow(view, 1);
+    feed([view session], @"\r\nEEE");
+    check("S1 alternate screen scrolls", NO, view, "BBB");
+  }
+  {  // S2: a scroll region on the main screen scrolls; the last row stays.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 1);
+    feed([view session], @"\033[1;3r\033[3;1H\r\nNEW\033[r");
+    check("S2 scroll region", NO, view, "L10");
+  }
+  {  // S3: reverse scroll on the alternate screen (less, k).
+    COTTerminalView *view = makeView(1000);
+    feed([view session], @"\033[?1049h\033[H\033[2JAAA\r\nBBB\r\nCCC\r\nDDD");
+    selectRow(view, 1);
+    feed([view session], @"\033[H\033M");
+    check("S3 alternate screen scrolls back", NO, view, "BBB");
+  }
+  {  // K4: ?1049h sent again while already on the alternate screen; the rows don't change.
+    COTTerminalView *view = makeView(1000);
+    feed([view session], @"\033[?1049h\033[H\033[2JAAA\r\nBBB\r\nCCC");
+    selectRow(view, 1);
+    feed([view session], @"\033[?1049h");
+    check("K4 alternate screen set again", YES, view, "BBB");
+  }
+  {  // K5: a region below the selection scrolls.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 0);
+    feed([view session], @"\033[2;4r\033[4;1H\r\nNEW\033[r");
+    check("K5 a region below the selection scrolls", YES, view, "L09");
+  }
+
+  {  // S4: a scroll region that doesn't start at the top row: no line reaches the scrollback.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 1);
+    feed([view session], @"\033[2;4r\033[4;1H\r\nNEW\033[r");
+    check("S4 scroll region below the top row", NO, view, "L10");
   }
 
   std::printf("cases with moved text: %d; control failures: %d\n", failures, controlFailures);

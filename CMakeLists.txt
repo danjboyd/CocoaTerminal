@@ -343,6 +343,12 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_link_libraries(CocoaTerminalObserverTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalObserverTests COMMAND CocoaTerminalObserverTests)
 
+  # Two sessions from one configuration stay apart. Output fed to observing sessions; no shell, PTY or window.
+  add_executable(CocoaTerminalSessionIsolationTests tests/COTSessionIsolationTests.mm)
+  set_target_properties(CocoaTerminalSessionIsolationTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalSessionIsolationTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalSessionIsolationTests COMMAND CocoaTerminalSessionIsolationTests)
+
   # No window, no shell, no real clipboard: a selection and Copy after the text under it moves.
   add_executable(CocoaTerminalSelectionStaleTests tests/COTSelectionStaleTests.mm)
   set_target_properties(CocoaTerminalSelectionStaleTests PROPERTIES LINKER_LANGUAGE OBJCXX)
@@ -377,6 +383,11 @@ if(COCOATERMINAL_BUILD_TESTS)
     set_target_properties(CocoaTerminalAppConfigTests PROPERTIES LINKER_LANGUAGE OBJCXX)
     target_link_libraries(CocoaTerminalAppConfigTests PRIVATE CocoaTerminalAppCore)
     add_test(NAME CocoaTerminalAppConfigTests COMMAND CocoaTerminalAppConfigTests)
+    # Saves that go wrong: cut off part way, and getting back from a refused file. Temporary folder; no window.
+    add_executable(CocoaTerminalAppConfigSaveTests tests/COTAppConfigSaveTests.mm)
+    set_target_properties(CocoaTerminalAppConfigSaveTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+    target_link_libraries(CocoaTerminalAppConfigSaveTests PRIVATE CocoaTerminalAppCore)
+    add_test(NAME CocoaTerminalAppConfigSaveTests COMMAND CocoaTerminalAppConfigSaveTests)
     # The app's launch test (app/LAUNCH-TEST-PLAN.md). It opens windows and starts shells, so it is NOT a ctest test:
     # it runs only where a workflow step starts it on purpose, on a host approved for it.
     add_executable(CocoaTerminalAppSelfTest tests/app/COTAppSelfTest.mm app/COTAppDelegate.mm

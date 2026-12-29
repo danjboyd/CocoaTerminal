@@ -436,6 +436,12 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_include_directories(CocoaTerminalHostEnvironmentTests PRIVATE src)
   target_compile_features(CocoaTerminalHostEnvironmentTests PRIVATE cxx_std_17)
   add_test(NAME CocoaTerminalHostEnvironmentTests COMMAND CocoaTerminalHostEnvironmentTests)
+
+  # The v1.1 tab model (app/TABS-DESIGN.md): plain data, no window or session. Not in the app yet.
+  add_executable(CocoaTerminalTabModelTests tests/COTTabModelTests.cpp app/COTTabModel.cpp)
+  target_include_directories(CocoaTerminalTabModelTests PRIVATE app)
+  target_compile_features(CocoaTerminalTabModelTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalTabModelTests COMMAND CocoaTerminalTabModelTests)
 endif()
 
 if(COCOATERMINAL_BUILD_TESTS)

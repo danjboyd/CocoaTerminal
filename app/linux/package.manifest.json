@@ -13,12 +13,25 @@
     "linux": { "aptPackages": ["libvterm-dev"] }
   },
   "pipeline": {
+    "workingDirectory": "../..",
+    "shell": {
+      "kind": "bash",
+      "bootstrapCommands": [". \"${GNUSTEP_SH:?set GNUSTEP_SH to the toolchain's GNUstep.sh}\""],
+      "environment": {}
+    },
     "build": { "command": "sh app/linux/build-app.sh" },
-    "stage": { "command": "sh app/linux/stage-app.sh dist/stage", "outputRoot": "dist/stage" }
+    "stage": { "command": "sh app/linux/stage-app.sh dist/stage", "outputRoot": "../../dist/stage" }
+  },
+  "outputs": {
+    "root": "../../dist",
+    "packageRoot": "../../dist/packages",
+    "logRoot": "../../dist/logs",
+    "tempRoot": "../../dist/tmp",
+    "validationRoot": "../../dist/validation"
   },
   "payload": {
     "layoutVersion": 1,
-    "stageRoot": "dist/stage",
+    "stageRoot": "../../dist/stage",
     "appRoot": "app",
     "runtimeRoot": "runtime",
     "metadataRoot": "metadata"
@@ -34,19 +47,34 @@
       }
     }
   },
+  "platformOverrides": {
+    "linux": {
+      "launch": { "workingDirectory": "{@callerDirectory}" }
+    }
+  },
   "validation": {
     "smoke": {
       "enabled": true,
       "kind": "staged-layout",
-      "requiredPaths": ["metadata/icons/app.png"]
-    }
+      "requiredPaths": [
+        "app/CocoaTerminal.app/CocoaTerminal",
+        "metadata/icons/app.png",
+        "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
+        "metadata/licenses/libvterm-copyright.txt",
+        "runtime/System/Tools/gdnc",
+        "runtime/System/Tools/gpbs",
+        "runtime/System/Tools/make_services"
+      ],
+      "timeoutSeconds": 30
+    },
+    "logs": { "retainOnSuccess": true }
   },
   "updates": { "enabled": false },
   "backends": {
     "msi": { "enabled": false },
     "appimage": {
       "enabled": true,
-      "desktopEntryName": "CocoaTerminal",
+      "desktopEntryName": "com.danjboyd.CocoaTerminal.desktop",
       "iconRelativePath": "metadata/icons/app.png",
       "gnustepConfig": { "systemRoot": "runtime/System" },
       "smoke": { "mode": "launch-only" },

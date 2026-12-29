@@ -1,87 +1,91 @@
-# CocoaTerminal.app on Linux: what an AppImage needs from the app
+# CocoaTerminal.app on Linux: the AppImage inputs
 
-Status: **drafted, not yet built on Linux.** This is the app's half of a gnustep-packager AppImage manifest. Nothing has been
-built on Linux, bundled or published. The packager's own schema (v0.1.22) isn't on this machine, so field names
-below are descriptive; map them to the schema with gnustep-packager's owner.
+This folder is the app's half of a gnustep-packager (v0.1.22) AppImage: the manifest, the build and stage scripts,
+the bundle's Info-gnustep.plist and the icon. **These exact files have not been through a Linux build yet**; see
+"Not tested" and "Not done yet" below before relying on them.
 
-## Source
+## Files
 
-- Repository danjboyd/CocoaTerminal, commit 6252bf8e06172463f1e22a569e5397c350e97a73 (branch app-selftest-2),
-  plus this folder (`app/linux/`), which is not on any remote yet.
-- Licence of our own code: LGPL-2.1-or-later (`COPYING.LESSER`, SPDX headers in each file).
+- `package.manifest.json`: the manifest (schema 1). Every field the v0.1.22 checker requires is written out, even
+  where a default exists, because the checker reads the file before defaults are merged.
+- `build-app.sh` (pipeline.build) and `stage-app.sh` (pipeline.stage): POSIX sh, run by the packager from the
+  repo root.
+- `Info-gnustep.plist`: copied into `app/CocoaTerminal.app/Resources/`. Bundle id `com.danjboyd.CocoaTerminal`.
+- `cocoaterminal.png` (256x256) is drawn from the same picture as `cocoaterminal.svg` by `render-icon.py`
+  (Python standard library only). A placeholder until a designed icon exists.
+- No desktop file is kept here: the packager writes `com.danjboyd.CocoaTerminal.desktop` (desktopEntryName, used
+  as written, so it includes `.desktop`) from the manifest.
 
-## Build
+## Paths
 
-```
-cmake -S . -B build -G Ninja -DCOCOATERMINAL_BUILD_APP=ON -DCOCOATERMINAL_BUILD_TESTS=OFF \
-  -DCOCOATERMINAL_BUILD_DEMO=OFF        # COCOATERMINAL_GL_RENDERER is OFF by default off Windows
-cmake --build build
-```
+- All of the manifest's paths resolve against this folder (`app/linux/`). `pipeline.workingDirectory` is `../..`,
+  the repo root, where both scripts run; so the stage is `dist/stage` to the scripts and `../../dist/stage` to the
+  manifest, and every output root is under the repo root's `dist/`.
+- Three working directories, each separate:
+  - the pipeline's: the repo root, for building and staging only;
+  - the app's at launch: `{@callerDirectory}` on Linux (platformOverrides.linux), so AppRun doesn't change
+    directory and the app starts where the user launched it; `app/CocoaTerminal.app` elsewhere;
+  - the shell's: the app restores the user's environment in the child before running the shell
+    (`src/COTHostEnvironment.cpp`, from `cot::SpawnPlan::Make`): GP_HOST_VARS values come back, the names in GP_HOST_UNSET
+    are removed, then GP_HOST_* and APPDIR, APPIMAGE, ARGV0, OWD are removed (the order of the packager's own
+    xdg-open wrapper), and an empty working directory becomes GP_HOST_PWD. Nothing in the packager
+    does this for the app; AppRun only exports the GP_HOST_* values.
 
-- Compiler: clang/clang++ with libobjc2 (the GNUstep runtime: blocks, ARC). GCC's runtime does not work.
-- Output: `build/CocoaTerminal`, one executable. The CocoaTerminal library links statically into it
-  (CocoaTerminalAppCore and the library are both static targets).
-- The CMake has no download steps (no FetchContent, ExternalProject or file(DOWNLOAD)).
-- There is no `install()` rule for the app yet; the packager takes the executable from `build/`.
+## Running it
 
-## Payload
+1. **Check the manifest on its own first** and stop unless it exits 0:
+   `gnustep-packager.ps1 -Command manifest-check` (with this manifest). v0.1.22's all-in-one pipeline exits 0 on
+   an invalid manifest and builds nothing, so its status alone proves nothing.
+2. **Start fresh.** Before the pipeline starts, `dist/`, `dist/stage` and `build-appimage/` must not exist under the
+   repo root, or any AppImage left in `dist/packages` from an earlier run must be removed. The packager deletes an
+   old AppImage of the same name only just before writing the new one, so a run that stops earlier leaves the old
+   file looking current. The scripts can't guard this themselves: the packager creates `dist/logs` before the build
+   step starts. They refuse only their own leftovers (`build-appimage/`, the stage).
+3. Set `GNUSTEP_SH` (the toolchain's GNUstep.sh, sourced by pipeline.shell's bootstrap) and
+   `GNUSTEP_TOOLCHAIN_ROOT` (the toolchain root holding Local/Library and Local/Tools), then run the pipeline.
+4. **Check the new AppImage on its own:** take it only from a run whose log ends in success, and record its name,
+   size and sha256 from that run. A file in `dist/packages` is not evidence by itself.
 
-| Item | Path in repo | Where it goes in the AppDir |
-|---|---|---|
-| Executable | `build/CocoaTerminal` | `usr/bin/CocoaTerminal` |
-| Desktop entry | `app/linux/cocoaterminal.desktop` | `cocoaterminal.desktop` (top) and `usr/share/applications/` |
-| Icon (placeholder, SVG) | `app/linux/cocoaterminal.svg` | `cocoaterminal.svg` (top) and `usr/share/icons/hicolor/scalable/apps/` |
-| Licence | `COPYING.LESSER` | `usr/share/doc/CocoaTerminal/` |
+The scripts write their records (tool versions, the executable's ldd closure, every staged file with its sha256) to
+stdout, which the packager keeps under `dist/logs`. Nothing of that goes into the stage. v0.1.22 doesn't act on
+`validation.logs.retainOnSuccess`, so don't rely on it to remove logs.
 
-- No app resources: there is no Resources folder, nib, gorm or Info.plist. The menu and windows are built in code.
-- Settings file: the app reads a config file (see `app/COTAppConfigStore.h`) and GNUstep defaults; neither ships.
-- The app sets `NSMenuInterfaceStyle` to `NSWindows95InterfaceStyle` at launch on every non-Apple platform
-  (`app/main.mm`), so the menu sits in each window.
+## What the checks do and don't cover
 
-## Run-time dependencies
+- **Library closure:** `runtimeClosure: strict` with `requireLoaderSearchPath: true` makes a missing library or an
+  unsafe search path fatal. `allowedSystemLibraries` is empty: that is allowed, but it means **no host-library
+  allowlist is enforced**; libraries taken from the host are only logged. A list checked for one distribution
+  belongs in its own reviewed manifest naming that target and where each entry comes from (not done yet).
+- **Startup check:** `smoke.mode: launch-only` passes when the app exits 0 or is still running after the startup
+  wait (5 s by default), within `timeoutSeconds` (30). It also fails on a missing runtime part, an exception or a
+  GNUstep alert panel. It shows that the app starts; it doesn't show that the terminal works, a normal desktop, or
+  FUSE mounting.
+- **stage-app.sh** refuses: a missing tool, executable or toolchain folder; a failed copy; a missing helper program
+  or required library; a missing licence file the manifest lists; libtiff or libjbig in the stage; and a finished
+  stage lacking any file the manifest relies on.
 
-Direct (from the CMake): gnustep-gui (and through it gnustep-base and libobjc2), libvterm, libdispatch. With the
-GL renderer off, freetype2, fontconfig and EGL are not linked by our code.
+## Bundled, and left to the system
 
-Indirect, through GNUstep:
+- Bundled: the app; GNUstep's Local/Library (without Headers and Documentation); the helper programs gdnc
+  (notifications), gpbs (pasteboard: copy and paste) and make_services (first launch), which gnustep-gui starts;
+  libobjc, libdispatch, libvterm and libBlocksRuntime when linked.
+- Not bundled: the `defaults` tool (the manifest sets no packagedDefaults, and the app reads defaults through
+  gnustep-base, never by running the tool); libtiff and libjbig (jbigkit, GPL-2.0); every other system library.
+- The CocoaTerminal library links statically into the app. The build has no download steps.
 
-- gnustep-gui loads its back end (`libgnustep-back-*.bundle`) at run time. Static import walks miss it, so the
-  packager must copy the back-end bundle and walk its imports too (cairo, X11/xft, fontconfig, freetype and so on).
-- gnustep-gui links libtiff, and on Debian libtiff6 depends on **libjbig0 (jbigkit, GPL-2.0)**. That is the
-  jbigkit flag from the Windows list (`app/PACKAGING-RIGHTS.md`). Whether it is in the closure on Linux has to be
-  checked on the build host, for example:
-  `ldd build/CocoaTerminal $(find <GNUstep libs>/Bundles -name '*.so') | grep -i jbig`
-- `src/COTTerminalView.mm` opens fontconfig with `dlopen` on Linux; the packager must keep that library even
-  though no import names it.
+## Not tested
 
-## What the build host has to confirm before any bundling
+- None of these files, as committed, has been through manifest-check, a build, a stage or a package.
+- Assumed, not checked: the bootstrap form (`. "$GNUSTEP_SH"`) for pipeline.shell; GNU `ldd` output with the library
+  path in its third field; `cp -R` of Local/Library keeping its symlinks usable; the toolchain's Local/Tools holding
+  the three helper programs; libvterm0's copyright at `/usr/share/doc/libvterm0/copyright`.
+- Links clicked in the terminal open through `/usr/bin/xdg-open`, which doesn't yet get the user's environment back
+  (see the app's own fix, separately).
 
-1. The exact closure: every `.so` under the AppDir with its Debian package, version and declared licence (the
-   Linux counterpart of the Windows table), including the back-end bundle and its imports.
-2. jbigkit: present or absent in that closure. If present, the rights review decides before bundling (rebuild
-   libtiff without JBIG, or accept GPL-2.0 terms for that file).
-3. Which libraries are left to the host system (glibc, libGL, X11 and the like, per the AppImage exclude list)
-   rather than bundled.
-4. The defaults domain and GNUstep user paths inside an AppImage: where `gspath defaults` points when the
-   AppImage runs, so nothing lands in an unexpected place on the target machine.
+## Not done yet
 
-## Files in this folder
-
-- `package.manifest.json`: the gnustep-packager manifest (schema 1, v0.1.22 fields as gnustep-packager described them).
-  `allowedSystemLibraries` is empty until gnustep-packager supplies the list; notices for GNUstep, libobjc2 and
-  libdispatch still have to be added from the toolchain's licence files.
-- `build-app.sh`, `stage-app.sh`: pipeline.build and pipeline.stage, run with `sh` from the repo root.
-  `stage-app.sh` needs `GNUSTEP_TOOLCHAIN_ROOT`, copies only libobjc, libBlocksRuntime, libdispatch and libvterm into
-  `runtime/lib`, and refuses a stage containing libjbig or libtiff.
-- `Info-gnustep.plist`: copied to `app/CocoaTerminal.app/Resources/`. The bundle id `com.danjboyd.CocoaTerminal` is
-  a proposal for Daniel to confirm.
-- `cocoaterminal.png` (256x256) is made from the SVG picture by `render-icon.py` (standard library only).
-- `cocoaterminal.desktop`: reference only; the packager writes its own.
-
-## Shell environment inside the AppImage
-
-`src/COTHostEnvironment.cpp` applies gnustep-packager's launch contract to the shell's final environment (called from
-`cot::SpawnPlan::Make`): host PATH, LD_LIBRARY_PATH, GNUSTEP_CONFIG_FILE and the fontconfig variables come back,
-GP_HOST_* / APPDIR / APPIMAGE / ARGV0 / OWD / GP_USER_RUNTIME_DIR are removed, and an empty working directory becomes
-GP_HOST_PWD. A value the user configured that differs from the app's own environment is kept. Outside an AppImage
-(no GP_HOST_VARS) nothing changes.
+- **Licence notices for the other bundled parts:** libobjc2, libdispatch (and BlocksRuntime), GNUstep base, gui and
+  back, and the three helper programs. Where their licence files are in a toolchain is unverified, so no notice is
+  listed for them yet; the AppImage is not complete for redistribution until they are, each staged from its own
+  verified file.
+- A reviewed manifest for one target distribution with its library list and the provenance of each entry.

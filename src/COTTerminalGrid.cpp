@@ -1563,8 +1563,10 @@ int TerminalGrid::onSetTermProp(int propRaw, const void* valPtr) {
   case VTERM_PROP_ALTSCREEN: {
     const bool wasAlternate = usingAlternateScreen_;
     usingAlternateScreen_ = val->boolean != 0;
-    if (usingAlternateScreen_ != wasAlternate) {
-      ++screenGeneration_;  // only a real switch puts other text on the rows; ?1049h sent again doesn't
+    // A switch puts other text on the rows. So does any set: libvterm erases the alternate screen every time it's
+    // set, even while it's showing. A reset while the main screen shows changes nothing there.
+    if (usingAlternateScreen_ != wasAlternate || usingAlternateScreen_) {
+      ++screenGeneration_;
     }
     // Links written on the alternate screen go with it.
     links_.erase(std::remove_if(links_.begin(), links_.end(), [](const Hyperlink& link) { return link.alternate; }),

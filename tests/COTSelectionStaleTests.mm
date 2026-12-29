@@ -20,9 +20,11 @@
 #endif
 #import <dispatch/dispatch.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <vector>
 
 // The stand-in pasteboard: keeps what Copy writes.
 static NSString *copied;
@@ -106,6 +108,37 @@ static COTTerminalView *makeView(NSUInteger scrollbackLimit) {
   [text appendString:@"L12"];
   feed([view session], text);
   return view;
+}
+
+// Diagnostic only (lead #8803267): what a snapshot holds, read through the runtime's ivar offsets as drain() reads the
+// queue. Prints each row's text, the cursor, the screen, topLineId, screenGeneration, moveCount and each row's move
+// stamp. Returns row `row`'s text with trailing blanks dropped.
+template <typename T> static const T &snapshotField(id snapshot, const char *name) {
+  Ivar ivar = class_getInstanceVariable(object_getClass(snapshot), name);
+  if (ivar == NULL) {
+    std::printf("     (no ivar %s)\n", name);
+    std::exit(3);
+  }
+  return *(const T *)((const char *)snapshot + ivar_getOffset(ivar));
+}
+static std::string dumpSnapshot(const char *label, COTTerminalView *view, std::size_t row) {
+  id snapshot = [[view session] currentSnapshot];
+  const std::vector<std::string> &lines = snapshotField<std::vector<std::string>>(snapshot, "lines");
+  const std::vector<std::uint64_t> &stamps = snapshotField<std::vector<std::uint64_t>>(snapshot, "moveStamps");
+  std::printf("     [%s] alternate %d  cursor %lu,%lu  topLineId %llu  screenGeneration %llu  moveCount %llu\n", label,
+              (int)snapshotField<BOOL>(snapshot, "usingAlternateScreen"),
+              (unsigned long)snapshotField<NSUInteger>(snapshot, "cursorRow"),
+              (unsigned long)snapshotField<NSUInteger>(snapshot, "cursorColumn"),
+              (unsigned long long)snapshotField<std::uint64_t>(snapshot, "topLineId"),
+              (unsigned long long)snapshotField<std::uint64_t>(snapshot, "screenGeneration"),
+              (unsigned long long)snapshotField<std::uint64_t>(snapshot, "moveCount"));
+  for (std::size_t i = 0; i < lines.size(); ++i) {
+    std::printf("       row %lu \"%s\"  stamp %llu\n", (unsigned long)i, lines[i].c_str(),
+                i < stamps.size() ? (unsigned long long)stamps[i] : 0ULL);
+  }
+  std::string text = row < lines.size() ? lines[row] : std::string();
+  while (!text.empty() && text.back() == ' ') text.pop_back();
+  return text;
 }
 
 static int failures = 0;
@@ -243,6 +276,32 @@ int main() {
     selectRow(view, 1);
     feed([view session], @"\033[H\033M");
     check("S3 alternate screen scrolls back", NO, view, "BBB");
+  }
+  {  // D1 (diagnostic, lead #8803267): the rows before and after ?1049h sent again on the alternate screen. Not a
+     // verdict: K4 below gives that, unchanged.
+    COTTerminalView *view = makeView(1000);
+    feed([view session], @"\033[?1049h\033[H\033[2JAAA\r\nBBB\r\nCCC");
+    std::string before = dumpSnapshot("D1 after the first ?1049h and AAA/BBB/CCC", view, 1);
+    std::printf("     D1 row 1 after the first ?1049h: \"%s\" (%s)\n", before.c_str(),
+                before == "BBB" ? "BBB as expected" : "NOT BBB");
+    feed([view session], @"\033[?1049h");
+    std::string after = dumpSnapshot("D1 after ?1049h again", view, 1);
+    std::printf("     D1 row 1 after ?1049h again: \"%s\" (%s)\n", after.c_str(),
+                after == before ? "unchanged" : (after.empty() ? "erased" : "changed"));
+  }
+  {  // D2 (diagnostic, lead #8803267): ?1049l sent on the main screen, which is already showing.
+    COTTerminalView *view = makeView(1000);
+    std::string before = dumpSnapshot("D2 main screen", view, 1);
+    feed([view session], @"\033[?1049l");
+    std::string after = dumpSnapshot("D2 after ?1049l on the main screen", view, 1);
+    std::printf("     D2 row 1: before \"%s\", after \"%s\" (%s)\n", before.c_str(), after.c_str(),
+                after == before ? "unchanged" : (after.empty() ? "erased" : "changed"));
+  }
+  {  // K7: a control: ?1049l on the main screen, which is already showing, keeps a selection.
+    COTTerminalView *view = makeView(1000);
+    selectRow(view, 1);
+    feed([view session], @"\033[?1049l");
+    check("K7 control, main screen reset again", YES, view, "L10");
   }
   {  // K4: ?1049h sent again while already on the alternate screen; the rows don't change.
     COTTerminalView *view = makeView(1000);

@@ -107,6 +107,7 @@ jobs:
         run: pacman -S --noconfirm --needed --overwrite '/clang64/include/Block*.h' mingw-w64-clang-x86_64-libdispatch
 
       - name: Build
+        id: build
         run: |
           pacman -Q | grep -E 'gnustep|libobjc2|clang-[0-9]|libvterm'
           cmake -S . -B build -G Ninja -DCOCOATERMINAL_BUILD_APP=ON
@@ -121,8 +122,9 @@ jobs:
 
       # CocoaTerminal.app's launch test (app/LAUNCH-TEST-PLAN.md, L1 and L3-L11): real windows and shells on this
       # throwaway runner, one attempt, every case timed; it lists and ends any process it started that outlives it.
+      # It runs whenever the app built, also after a ctest failure: one flaky unit test shouldn't hide the app's result.
       - name: App launch test
-        if: success()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           COT_SELFTEST_SHELL="$(cygpath -w /usr/bin/sh.exe)" COT_SELFTEST_STATE=build/app-selftest-state.txt \
             timeout 300 ./build/CocoaTerminalAppSelfTest.exe || status=$?
@@ -133,7 +135,7 @@ jobs:
           exit ${status:-0}
 
       - name: Keep the app launch test's results
-        if: always()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: actions/upload-artifact@v6
         with:
           name: windows-app-selftest

@@ -172,6 +172,46 @@ int main(void) {
         "T6 a save missing its later sections gives their defaults",
         [NSString stringWithFormat:@"shell=%@ good=%@ default=%@", shell, goodShell, defaultShell]);
 
+  // K1-K5: whether a reload changed the theme, so the app re-themes open windows (and resets their zoom) only when it
+  // did. Start from a file with a font size and colours.
+  Save(path, @"[font]\nsize = 21\n[colors.primary]\nbackground = \"#102030\"\n");
+  Control(Settle(store) && FontSize(store) == 21.0, "the themed file loads");
+  Save(path, @"[font]\nsize = 21\n[colors.primary]\nbackground = \"#102030\"\n[shell]\nprogram = \"/bin/sh\"\n");
+  applied = Settle(store);
+  Check(applied && ![store themeChanged], "K1 a shell-only change leaves the theme (windows keep their zoom)",
+        Describe(store));
+  Save(path, @"[font]\nsize = 21\n[colors.primary]\nbackground = \"#102030\"\n[scrolling]\nhistory = 500\n");
+  applied = Settle(store);
+  Check(applied && ![store themeChanged] && [[store configuration] scrollbackLineLimit] == 500,
+        "K2 a scrollback-only change leaves the theme", Describe(store));
+  Save(path, @"[font]\nsize = 22\n[colors.primary]\nbackground = \"#102030\"\n");
+  applied = Settle(store);
+  Check(applied && [store themeChanged] && FontSize(store) == 22.0, "K3 a font size change is a theme change",
+        Describe(store));
+  Save(path, @"[font]\nsize = 22\n[colors.primary]\nbackground = \"#102031\"\n");
+  applied = Settle(store);
+  Check(applied && [store themeChanged], "K4 one step of one colour channel is a theme change", Describe(store));
+  [[NSFileManager defaultManager] removeItemAtPath:path error:NULL];
+  applied = Settle(store);
+  Check(applied && [store themeChanged] && FontSize(store) == defaultSize, "K5 deleting it: back to the default theme",
+        Describe(store));
+  {
+    COTTerminalTheme *one = [[[COTTerminalConfiguration defaultConfiguration] theme] copy];
+    COTTerminalTheme *two = [[[COTTerminalConfiguration defaultConfiguration] theme] copy];
+    BOOL same = [COTAppConfigStore theme:one looksLike:two];
+    [two setOpacity:[one opacity] * 0.5];
+    BOOL opacity = ![COTAppConfigStore theme:one looksLike:two];
+    [two release];
+    two = [one copy];
+    [two setCursorStyle:[one cursorStyle] == COTTerminalCursorStyleBeam ? COTTerminalCursorStyleBlock
+                                                                          : COTTerminalCursorStyleBeam];
+    BOOL cursor = ![COTAppConfigStore theme:one looksLike:two];
+    Check(same && opacity && cursor, "K6 two default themes look alike; opacity or cursor style tells them apart",
+          [NSString stringWithFormat:@"same=%d opacity=%d cursor=%d", same, opacity, cursor]);
+    [one release];
+    [two release];
+  }
+
   [[NSFileManager defaultManager] removeItemAtPath:dir error:NULL];
   [pool drain];
   if (controlFailures > 0) return 2;

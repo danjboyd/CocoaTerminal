@@ -33,6 +33,13 @@ NS_ASSUME_NONNULL_BEGIN
 // is new; NO when nothing changed, the change hasn't settled yet, or it was refused (see -lastError).
 - (BOOL)checkForChange;
 
+// After -checkForChange returned YES: whether the new configuration's theme differs from the one before. A save that
+// changes only the shell or the scrollback doesn't touch open windows, so their zoom stays.
+@property (nonatomic, readonly) BOOL themeChanged;
+
+// Whether two themes look the same: font family and size, colours, cursor style, insets, line spacing, opacity.
++ (BOOL)theme:(COTTerminalTheme *)one looksLike:(COTTerminalTheme *)other;
+
 @end
 
 NS_ASSUME_NONNULL_END

@@ -59,11 +59,12 @@
   [_windows removeObjectIdenticalTo:controller];
 }
 
-// A saved config: the new theme for every open window now; the shell and scrollback for windows opened after.
+// A saved config: the new theme for every open window now; the shell and scrollback for windows opened after. A
+// save that leaves the theme as it was doesn't touch open windows, so each keeps its zoom.
 - (void)checkConfig:(NSTimer *)timer {
   (void)timer;
   NSString *before = [[[_config lastError] copy] autorelease];
-  if ([_config checkForChange]) {
+  if ([_config checkForChange] && [_config themeChanged]) {
     COTTerminalTheme *theme = [[_config configuration] theme];
     for (COTTerminalWindowController *controller in [[_windows copy] autorelease]) {
       [controller applyTheme:theme];

@@ -4,6 +4,8 @@
 #import "COTAppConfigStore.h"
 #import "COTConfigLoader.h"
 
+#include <math.h>
+
 // What -checkForChange compares: the file's size and modification time, or "missing".
 static NSString *COTFileSignature(NSString *path) {
   if (path == nil) {
@@ -17,16 +19,60 @@ static NSString *COTFileSignature(NSString *path) {
                                     [[attributes objectForKey:NSFileModificationDate] timeIntervalSinceReferenceDate]];
 }
 
+// Two colours alike in calibrated RGBA (both nil counts as alike).
+static BOOL COTColorsAlike(NSColor *one, NSColor *other) {
+  if (one == other) return YES;
+  if (one == nil || other == nil) return NO;
+  NSColor *a = [one colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
+  NSColor *b = [other colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
+  if (a == nil || b == nil) return [one isEqual:other];
+  CGFloat ar, ag, ab, aa, br, bg, bb, ba;
+  [a getRed:&ar green:&ag blue:&ab alpha:&aa];
+  [b getRed:&br green:&bg blue:&bb alpha:&ba];
+  const CGFloat e = 1.0 / 512.0;  // finer than one step of an 8-bit channel
+  return fabs(ar - br) < e && fabs(ag - bg) < e && fabs(ab - bb) < e && fabs(aa - ba) < e;
+}
+
+static BOOL COTStringsAlike(NSString *one, NSString *other) {
+  return one == other || [one isEqualToString:other];
+}
+
 @implementation COTAppConfigStore {
   NSString *_path;
   COTTerminalConfiguration *_configuration;
   NSString *_lastError;
   NSString *_loadedSignature;   // the file as last loaded (or refused)
   NSString *_pendingSignature;  // a change seen once, waiting to look the same again
+  BOOL _themeChanged;
 }
 
 @synthesize path = _path;
 @synthesize lastError = _lastError;
+@synthesize themeChanged = _themeChanged;
+
++ (BOOL)theme:(COTTerminalTheme *)one looksLike:(COTTerminalTheme *)other {
+  if (one == other) return YES;
+  if (one == nil || other == nil) return NO;
+  if (!COTStringsAlike([one name], [other name]) || !COTStringsAlike([one fontFamily], [other fontFamily]) ||
+      [one fontSize] != [other fontSize] || [one cursorStyle] != [other cursorStyle] ||
+      [one lineSpacing] != [other lineSpacing] || [one opacity] != [other opacity]) {
+    return NO;
+  }
+  NSEdgeInsets a = [one contentInsets], b = [other contentInsets];
+  if (a.top != b.top || a.left != b.left || a.bottom != b.bottom || a.right != b.right) return NO;
+  if (!COTColorsAlike([one foregroundColor], [other foregroundColor]) ||
+      !COTColorsAlike([one backgroundColor], [other backgroundColor]) ||
+      !COTColorsAlike([one cursorColor], [other cursorColor]) ||
+      !COTColorsAlike([one selectionColor], [other selectionColor])) {
+    return NO;
+  }
+  NSArray *ansiA = [one ansiColors], *ansiB = [other ansiColors];
+  if ([ansiA count] != [ansiB count]) return NO;
+  for (NSUInteger i = 0; i < [ansiA count]; i++) {
+    if (!COTColorsAlike([ansiA objectAtIndex:i], [ansiB objectAtIndex:i])) return NO;
+  }
+  return YES;
+}
 
 + (NSString *)defaultConfigPath {
   NSFileManager *fm = [NSFileManager defaultManager];
@@ -85,6 +131,7 @@ static NSString *COTFileSignature(NSString *path) {
     }
     [COTConfigLoader applyConfig:parsed toConfiguration:fresh];
   }
+  _themeChanged = ![[self class] theme:[_configuration theme] looksLike:[fresh theme]];
   [_configuration release];
   _configuration = [fresh retain];
   [self setError:nil];

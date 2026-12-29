@@ -85,6 +85,12 @@
   for (COTTerminalWindowController *controller in [[_windows copy] autorelease]) {
     [controller close];
   }
+  // Closing a window ends its shell, but the child is reaped in the background: wait briefly for that, so the app
+  // doesn't exit with a shell still stopping unreported. One that ignores the hangup is reported, never killed.
+  NSUInteger stopping = [COTTerminalSession shutdownAllSessionsWithTimeout:2.0];
+  if (stopping > 0) {
+    fprintf(stderr, "CocoaTerminal: %lu shell(s) still stopping at quit\n", (unsigned long)stopping);
+  }
 }
 
 - (void)dealloc {

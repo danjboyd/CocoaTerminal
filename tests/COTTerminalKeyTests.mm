@@ -56,6 +56,7 @@ int main() {
   char path[] = "/tmp/cot-key-test-XXXXXX";
   int fd = mkstemp(path);
   close(fd);
+  unlink(path);  // dd creates it: that's how the test knows dd is ready (below)
   NSString *out = [NSString stringWithUTF8String:path];
 #endif
   [NSApplication sharedApplication];
@@ -70,7 +71,18 @@ int main() {
   [window setContentView:view];
   NSError *error = nil;
   expect([view startTerminalWithError:&error], "terminal should start");
-  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.8]];
+  // Type only once dd is reading: it creates its output file when it opens it, after stty has made the pty raw. Keys
+  // typed before that can be lost (or echoed) while stty changes the pty; GitHub's Windows machine, slow to start MSYS2's sh, once
+  // had nothing at all in the file after the fixed 0.8 s this used to wait (run 52406547750: "pty got 0 bytes").
+  NSDate *started = [NSDate date];
+  BOOL ready = NO;
+  for (NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:15.0]; !ready && [limit timeIntervalSinceNow] > 0;) {
+    [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+    ready = [[NSFileManager defaultManager] fileExistsAtPath:out];
+  }
+  std::cout << "dd ready after " << -[started timeIntervalSinceNow] << " s\n";
+  expect(ready, "dd should start (and create its output file) within 15 s");
+  [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]];  // from open() to its first read()
   CGFloat fontSize = [[[[view session] configuration] theme] fontSize];
 
   const NSUInteger shift = NSShiftKeyMask, ctrl = NSCommandKeyMask;  // GNUstep reports the physical Ctrl key as Command
@@ -97,6 +109,7 @@ int main() {
   }
   [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
   got = [NSData dataWithContentsOfFile:out];
+  std::cout << "output file " << ([[NSFileManager defaultManager] fileExistsAtPath:out] ? "exists" : "missing") << "\n";
   std::cout << "pty got " << [got length] << " bytes: " << [[[[NSString alloc] initWithData:got encoding:NSUTF8StringEncoding] autorelease] UTF8String] << "\n";
   expect([got isEqualToData:want], "each key's own bytes reach the pty: | and \\ aren't Backspace, Ctrl+R/Q/Y are control bytes");
   expect([[[[view session] configuration] theme] fontSize] == fontSize, "Ctrl+Q / Ctrl+R / Ctrl+Y don't zoom");

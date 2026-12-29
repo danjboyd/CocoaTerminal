@@ -372,6 +372,8 @@ struct COTOutputBatch {
   snapshot->hasHyperlinks = _grid->hasHyperlinks();
   snapshot->topLineId = _grid->topLineId();
   snapshot->screenGeneration = _grid->screenGeneration();
+  snapshot->moveStamps = _grid->viewportMoveStamps();
+  snapshot->moveCount = _grid->moveCount();
   snapshot->fullRedraw = _grid->fullRedrawPending();
   _grid->getAndClearDirtyRows(snapshot->dirtyRows);
   _grid->clearFullRedrawPending();

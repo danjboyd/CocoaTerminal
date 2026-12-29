@@ -245,6 +245,7 @@ static std::uint32_t COTRGB(NSColor *color) {
   if (snapshot == nil) {
     return YES;  // just the background
   }
+  [self noteDrawnSnapshot:snapshot];
   NSEdgeInsets insets = [theme contentInsets];
   CGFloat lineHeight = _lineHeight > 0 ? _lineHeight : [font ascender] - [font descender] + [theme lineSpacing];
   CGFloat cellWidth = _cellWidth > 0 ? _cellWidth : [@"M" sizeWithAttributes:_textAttributes].width;

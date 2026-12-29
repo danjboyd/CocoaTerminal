@@ -250,6 +250,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   [_session setDelegate:nil];
   [_session release];
   [_pendingDirtyRows release];
+  [_drawnSnapshot release];
   [_textAttributes release];
   for (int i = 0; i < 4; ++i) {
     [_styledFonts[i] release];
@@ -407,6 +408,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   if (snapshot == nil) {
     return;
   }
+  [self noteDrawnSnapshot:snapshot];
   const std::vector<std::vector<cot::TerminalCell>> &rows = snapshot->cells;
 
   NSEdgeInsets insets = [theme contentInsets];

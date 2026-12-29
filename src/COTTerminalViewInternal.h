@@ -65,6 +65,11 @@ static inline BOOL COTSpanHasCell(COTCellSpan span, NSInteger row, NSInteger col
   // snapshot that disagrees has other text on those rows; the selection is dropped, not read or drawn.
   std::uint64_t _selectionTopLineId;
   std::uint64_t _selectionScreenGeneration;
+  // The snapshot's moveCount when the selection was made (or last extended on a matching snapshot): a selected row
+  // stamped above it has had text moved onto it (a scroll region, the alternate screen scrolling).
+  std::uint64_t _selectionMoveCeiling;
+  // The snapshot last drawn (retained), whose rows are the ones under the mouse. nil until something is drawn.
+  COTTerminalSnapshot *_drawnSnapshot;
   BOOL _terminalSizeUpdateScheduled;
   BOOL _screenUpdateScheduled;
   NSTimer *_screenUpdateTimer;  // the scheduled update's (retained); nil when none is
@@ -152,6 +157,8 @@ static inline BOOL COTSpanHasCell(COTCellSpan span, NSInteger row, NSInteger col
            onSnapshot:(COTTerminalSnapshot *)snapshot;
 - (BOOL)selectionMatchesSnapshot:(COTTerminalSnapshot *)snapshot;
 - (BOOL)validateSelectionWithSnapshot:(COTTerminalSnapshot *)snapshot;
+// Keeps the snapshot being drawn, for the mouse: a later one can already have other text on the rows it points at.
+- (void)noteDrawnSnapshot:(COTTerminalSnapshot *)snapshot;
 - (void)normalizedSelectionStartRow:(NSInteger *)startRow startColumn:(NSInteger *)startColumn endRow:(NSInteger *)endRow endColumn:(NSInteger *)endColumn;
 - (BOOL)scrollToPromptBackwards:(BOOL)backwards;
 // COTTerminalView+OpenGL.mm: the OpenGL renderer and its surface

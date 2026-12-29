@@ -136,6 +136,13 @@ public:
   // change meaning without that id moving: the alternate screen entered or left, a resize (rewrap), a full reset.
   std::uint64_t topLineId() const { return lineBase_ + scrollback_.size() - viewportOffset_; }
   std::uint64_t screenGeneration() const { return screenGeneration_ + faint_.resets; }
+  // Rows whose text moved without their line id moving: a scroll region, or any scroll of the alternate screen
+  // (neither reaches the scrollback), and characters inserted or deleted along a row. Each such move takes a new number
+  // from a count that only goes up, and stamps the rows it touched (where the text came from and where it went). A
+  // selection made when the count was N is over moved text if any of its rows has a stamp above N. One stamp per row
+  // of the view (0 for scrollback rows, which never move this way); moveCount() is the count now.
+  std::vector<std::uint64_t> viewportMoveStamps() const;
+  std::uint64_t moveCount() const { return moveCount_; }
 
   std::vector<std::vector<TerminalCell>> viewportCells() const;
   std::vector<std::string> viewportLines() const;
@@ -248,6 +255,8 @@ private:
   int onBell();
   int onResize(int rows, int cols);
   int onScrollbackPush(int cols, const void* cells);
+  int onMoveRect(int destStartRow, int destEndRow, int destStartCol, int destEndCol, int srcStartRow, int srcEndRow,
+                 int srcStartCol);
   int onScrollbackPop(int cols, void* cells);
   int onScrollbackClear();
   void onOutput(const char* s, std::size_t len);
@@ -272,6 +281,9 @@ private:
   std::vector<ShellMark> finishedPending_;
   std::uint64_t lineBase_ = 0;  // lines dropped from the front of the scrollback so far
   std::uint64_t screenGeneration_ = 0;  // see screenGeneration()
+  std::vector<std::uint64_t> rowMoveStamps_;  // one per screen row; see viewportMoveStamps()
+  std::uint64_t moveCount_ = 0;
+  std::size_t scrollbackPushesBeforeMove_ = 0;  // lines pushed to the scrollback by the scroll whose move comes next
   std::string oscAccumulator_;
   int oscCommand_ = 0;
   CommandFinishedCallback commandFinishedCallback_;

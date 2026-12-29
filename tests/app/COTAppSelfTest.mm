@@ -45,6 +45,7 @@
 #if defined(_WIN32)
 #include <windows.h>
 #include <tlhelp32.h>  // only to describe a survivor; nothing is ended by pid
+#include <string.h>    // _stricmp
 #else
 #include <signal.h>
 #include <unistd.h>
@@ -183,11 +184,18 @@ static BOOL IsDaemon(const std::string &described) {
   return name == "gdnc.exe" || name == "gpbs.exe" || name == "gdomap.exe" || name == "gdnc" || name == "gpbs";
 }
 
+#if defined(_WIN32)
+// The image name alone (no lineage) of each process the last Survivors() call listed, so checks compare structured
+// names instead of parsing the display text.
+static std::map<unsigned long, std::string> survivorImages;
+#endif
+
 // What the run started that is still running, as pid -> image name: the job's own list on Windows (this process
 // left out), the reported shells elsewhere.
 static std::map<unsigned long, std::string> Survivors() {
   std::map<unsigned long, std::string> alive;
 #if defined(_WIN32)
+  survivorImages.clear();
   if (runJob != NULL) {
     struct {
       JOBOBJECT_BASIC_PROCESS_ID_LIST list;
@@ -196,7 +204,11 @@ static std::map<unsigned long, std::string> Survivors() {
     if (QueryInformationJobObject(runJob, JobObjectBasicProcessIdList, &ids, sizeof ids, NULL)) {
       for (DWORD i = 0; i < ids.list.NumberOfProcessIdsInList; ++i) {
         unsigned long pid = (unsigned long)ids.list.ProcessIdList[i];
-        if (pid != GetCurrentProcessId()) alive[pid] = ImageName(pid) + Lineage(pid);
+        if (pid != GetCurrentProcessId()) {
+          std::string image = ImageName(pid);
+          survivorImages[pid] = image;
+          alive[pid] = image + Lineage(pid);
+        }
       }
     }
   }
@@ -263,7 +275,10 @@ static std::string HandleImageName(HANDLE h) {
 //   reused meanwhile);
 // - the parent is still running and still has the daemon's image name;
 // - the child is still running, and was created no earlier than the parent (so the parent pid wasn't reused by a
-//   process started after the child's real parent ended).
+//   process started after the child's real parent ended);
+// - the child's image, read now from its open handle, is conhost.exe and the same as the image recorded for that pid
+//   (case-insensitive), so a reused child pid running something else isn't labelled.
+// Names come from the structured record (survivorImages), not the display text; a missing or unreadable name is NO.
 // On YES, *why says which daemon and how much later the child started. This only labels the line: such a survivor
 // still fails the run until the rule is reviewed.
 static BOOL VerifiedDaemonChild(unsigned long pid, const std::map<unsigned long, std::string> &alive, std::string *why) {
@@ -271,7 +286,13 @@ static BOOL VerifiedDaemonChild(unsigned long pid, const std::map<unsigned long,
   if (parent == 0 || parent == pid) return NO;
   auto known = alive.find(parent);
   if (known == alive.end() || !IsDaemon(known->second)) return NO;
-  std::string daemonName = known->second.substr(0, known->second.find(' '));
+  auto daemonImage = survivorImages.find(parent);
+  auto childImage = survivorImages.find(pid);
+  if (daemonImage == survivorImages.end() || childImage == survivorImages.end()) return NO;
+  std::string daemonName = daemonImage->second;
+  std::string recordedChild = childImage->second;
+  if (daemonName.empty() || daemonName == "?" || recordedChild.empty() || recordedChild == "?") return NO;
+  if (_stricmp(recordedChild.c_str(), "conhost.exe") != 0) return NO;
   HANDLE child = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
   if (child == NULL) return NO;
   HANDLE daemon = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)parent);
@@ -283,7 +304,9 @@ static BOOL VerifiedDaemonChild(unsigned long pid, const std::map<unsigned long,
   unsigned long long childCreated = CreationTime(child), daemonCreated = CreationTime(daemon);
   BOOL ok = GetExitCodeProcess(child, &childCode) && childCode == STILL_ACTIVE &&
             GetExitCodeProcess(daemon, &daemonCode) && daemonCode == STILL_ACTIVE &&
-            HandleImageName(daemon) == daemonName && childCreated != 0 && daemonCreated != 0 &&
+            _stricmp(HandleImageName(daemon).c_str(), daemonName.c_str()) == 0 &&
+            _stricmp(HandleImageName(child).c_str(), recordedChild.c_str()) == 0 &&
+            _stricmp(HandleImageName(child).c_str(), "conhost.exe") == 0 && childCreated != 0 && daemonCreated != 0 &&
             childCreated >= daemonCreated && ParentPid(pid) == parent;
   if (ok && why) {
     char text[160];

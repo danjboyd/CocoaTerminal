@@ -81,6 +81,15 @@ static void Record(const char *raw) {
 
 static std::string JobSummary();
 
+// A timing line: seconds since the first one, and what happened. Used around the first pasteboard use and around key
+// dispatch, so a slow first use or a stalled event shows when it happened. Never records clipboard contents.
+static void Mark(const char *what) {
+  static NSTimeInterval start = [[NSProcessInfo processInfo] systemUptime];
+  char line[256];
+  std::snprintf(line, sizeof line, "TIME +%.3fs %s", [[NSProcessInfo processInfo] systemUptime] - start, what);
+  Record(line);
+}
+
 static void Case(const char *name, BOOL ok, NSString *detail) {
   char line[1024];
   std::snprintf(line, sizeof line, "CASE %s %s %s", name, ok ? "PASS" : "FAIL", detail ? [detail UTF8String] : "");
@@ -321,12 +330,18 @@ static BOOL RouteReaches(const char *name, NSWindow *window, COTTerminalView *vi
   NSString *marker = [NSString stringWithFormat:@"#route-%s-%u", name, ++routeCount];
   Type(view, @"\x15");
   BOOL clean = WaitFor(5, ^BOOL { return [LastLine(view) isEqualToString:@"P>"]; });
+  std::string keysWhat = std::string("route ") + name + " marker keys: dispatch begins";
+  Mark(keysWhat.c_str());
   for (NSUInteger i = 0; i < [marker length]; ++i) {
     NSString *ch = [marker substringWithRange:NSMakeRange(i, 1)];
     Key(window, ch, ch, 0);
   }
+  keysWhat = std::string("route ") + name + " marker keys: dispatched";
+  Mark(keysWhat.c_str());
   NSString *expected = [@"P> " stringByAppendingString:marker];
   BOOL arrived = WaitFor(3, ^BOOL { return [LastLine(view) isEqualToString:expected]; });
+  keysWhat = std::string("route ") + name + (arrived ? " marker shown" : " marker not shown after 3 s");
+  Mark(keysWhat.c_str());
   Type(view, @"\x15");
   BOOL cleared = WaitFor(3, ^BOOL { return [LastLine(view) isEqualToString:@"P>"]; });
   char line[200];
@@ -434,19 +449,38 @@ static unsigned long ReportedPid(COTTerminalView *view) {
        [NSString stringWithFormat:@"menu=%d key=%d windows=%lu distinct shells=%zu", byMenu, byKey,
                                   (unsigned long)[windows count], pids.size()]);
 
-  // L7: Ctrl+C at a running sleep ends it and copies nothing.
+  // L7: Ctrl+C at a running sleep ends it and copies nothing. The echo that proves the shell is back is typed only
+  // after the sleep has started and a fresh prompt has followed the Ctrl+C: an interrupt discards input typed ahead of
+  // it, so typing the echo straight away could fail the case with nothing wrong. Each step has its own result.
   {
     COTTerminalView *view = [first terminalView];
+    Mark("L7 first pasteboard use: begins");  // the first use starts gpbs; its cost and timing are recorded
     NSInteger changeCount = [[NSPasteboard generalPasteboard] changeCount];
+    Mark("L7 first pasteboard use: returned");
     BOOL routed = RouteReaches("L7", [first window], view);
     Type(view, @"sleep 100; echo SLEPT\r");
+    // Started: the command is on the prompt line and no new prompt has come back (sleep is running).
+    BOOL started = WaitFor(5, ^BOOL { return [LastLine(view) hasPrefix:@"P> sleep 100; echo SLEPT"]; });
     Spin(1.0);
-    Key([first window], @"\x03", @"c", NSEventModifierFlagControl);
-    Type(view, @"echo AFTER-$((6*7))\r");
-    BOOL interrupted = WaitFor(5, ^BOOL { return ScreenHas(view, @"AFTER-42"); });
+    started = started && [LastLine(view) hasPrefix:@"P> sleep 100; echo SLEPT"];  // still running a second later
+    BOOL prompt = NO;
+    BOOL interrupted = NO;
+    if (started) {
+      Mark("L7 Ctrl+C: dispatch begins");
+      Key([first window], @"\x03", @"c", NSEventModifierFlagControl);
+      Mark("L7 Ctrl+C: dispatched");
+      // A fresh prompt: the last line is just the prompt again.
+      prompt = WaitFor(5, ^BOOL { return [LastLine(view) isEqualToString:@"P>"]; });
+      Mark(prompt ? "L7 fresh prompt after Ctrl+C" : "L7 no fresh prompt 5 s after Ctrl+C");
+      if (prompt) {
+        Type(view, @"echo AFTER-$((6*7))\r");
+        interrupted = WaitFor(5, ^BOOL { return ScreenHas(view, @"AFTER-42"); });
+      }
+    }
     BOOL copied = [[NSPasteboard generalPasteboard] changeCount] != changeCount;
-    Case("L7", routed && interrupted && !copied,
-         [NSString stringWithFormat:@"routed=%d after=%d copied=%d", routed, interrupted, copied]);
+    Case("L7", routed && started && prompt && interrupted && !copied,
+         [NSString stringWithFormat:@"routed=%d started=%d prompt=%d after=%d copied=%d", routed, started, prompt,
+                                    interrupted, copied]);
     if (!interrupted) Type(view, @"\x03");  // so a stuck sleep doesn't hold up the cases after this one
   }
 
@@ -467,9 +501,13 @@ static unsigned long ReportedPid(COTTerminalView *view) {
       [view findPrevious:@"WORD-ABC"];
       selected = [[view selectedText] copy];
     }
+    Mark("L8 Copy shortcut: dispatch begins");
     Key([first window], @"C", @"c", kMenuModifiers);
+    Mark("L8 Copy shortcut: dispatched; clipboard read begins");
     NSString *clip = [[NSPasteboard generalPasteboard] stringForType:NSStringPboardType];
+    Mark("L8 clipboard read returned; Paste shortcut: dispatch begins");
     Key([first window], @"V", @"v", kMenuModifiers);
+    Mark("L8 Paste shortcut: dispatched");
     BOOL pasted = WaitFor(5, ^BOOL {
       NSUInteger count = 0;
       for (NSString *line in [[view session] visibleLines]) {

@@ -220,6 +220,83 @@ static std::string JobSummary() {
   return text.empty() ? "nothing" : text;
 }
 
+#if defined(_WIN32)
+// A process's parent pid as the system lists it, or 0.
+static unsigned long ParentPid(unsigned long pid) {
+  unsigned long parent = 0;
+  HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snap != INVALID_HANDLE_VALUE) {
+    PROCESSENTRY32 entry;
+    entry.dwSize = sizeof entry;
+    for (BOOL more = Process32First(snap, &entry); more; more = Process32Next(snap, &entry)) {
+      if (entry.th32ProcessID == pid) parent = entry.th32ParentProcessID;
+    }
+    CloseHandle(snap);
+  }
+  return parent;
+}
+
+// The creation time of the process behind an open handle, in 100 ns units, or 0 if it can't be read.
+static unsigned long long CreationTime(HANDLE h) {
+  FILETIME created, exited, kernel, user;
+  if (!GetProcessTimes(h, &created, &exited, &kernel, &user)) return 0;
+  ULARGE_INTEGER value;
+  value.LowPart = created.dwLowDateTime;
+  value.HighPart = created.dwHighDateTime;
+  return value.QuadPart;
+}
+
+// The image name of the process behind an open handle, or "?".
+static std::string HandleImageName(HANDLE h) {
+  char path[MAX_PATH];
+  DWORD size = MAX_PATH;
+  if (!QueryFullProcessImageNameA(h, 0, path, &size)) return "?";
+  std::string name = path;
+  size_t slash = name.find_last_of("\\/");
+  return slash == std::string::npos ? name : name.substr(slash + 1);
+}
+
+// Whether a survivor is, verifiably, a direct child of a GNUstep daemon this run started and that is still running
+// (gpbs's own console host, for one). Every check must hold, or it isn't one:
+// - its listed parent is in the run's job and was described as a daemon;
+// - both processes can be opened now, and both handles stay open while they are compared (so neither pid can be
+//   reused meanwhile);
+// - the parent is still running and still has the daemon's image name;
+// - the child is still running, and was created no earlier than the parent (so the parent pid wasn't reused by a
+//   process started after the child's real parent ended).
+// On YES, *why says which daemon and how much later the child started. This only labels the line: such a survivor
+// still fails the run until the rule is reviewed.
+static BOOL VerifiedDaemonChild(unsigned long pid, const std::map<unsigned long, std::string> &alive, std::string *why) {
+  unsigned long parent = ParentPid(pid);
+  if (parent == 0 || parent == pid) return NO;
+  auto known = alive.find(parent);
+  if (known == alive.end() || !IsDaemon(known->second)) return NO;
+  std::string daemonName = known->second.substr(0, known->second.find(' '));
+  HANDLE child = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
+  if (child == NULL) return NO;
+  HANDLE daemon = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)parent);
+  if (daemon == NULL) {
+    CloseHandle(child);
+    return NO;
+  }
+  DWORD childCode = 0, daemonCode = 0;
+  unsigned long long childCreated = CreationTime(child), daemonCreated = CreationTime(daemon);
+  BOOL ok = GetExitCodeProcess(child, &childCode) && childCode == STILL_ACTIVE &&
+            GetExitCodeProcess(daemon, &daemonCode) && daemonCode == STILL_ACTIVE &&
+            HandleImageName(daemon) == daemonName && childCreated != 0 && daemonCreated != 0 &&
+            childCreated >= daemonCreated && ParentPid(pid) == parent;
+  if (ok && why) {
+    char text[160];
+    std::snprintf(text, sizeof text, "direct child of running daemon %lu %s, started %.1fs after it", parent,
+                  daemonName.c_str(), (double)(childCreated - daemonCreated) / 1e7);
+    *why = text;
+  }
+  CloseHandle(daemon);
+  CloseHandle(child);
+  return ok;
+}
+#endif
+
 // Waits up to five seconds for the run's processes to go, then reports what's left. The number left that fail the
 // run (everything but GNUstep daemons).
 static size_t ReportSurvivors() {
@@ -242,8 +319,15 @@ static size_t ReportSurvivors() {
   for (auto &entry : alive) {
     BOOL daemon = IsDaemon(entry.second);
     failing += daemon ? 0 : 1;
-    char line[256];
-    std::snprintf(line, sizeof line, "%s %lu %s", daemon ? "DAEMON" : "SURVIVOR", entry.first, entry.second.c_str());
+    const char *label = daemon ? "DAEMON" : "SURVIVOR";
+    std::string why;
+#if defined(_WIN32)
+    // A verified daemon child is labelled apart, with the evidence; it still counts as failing (pending review).
+    if (!daemon && VerifiedDaemonChild(entry.first, alive, &why)) label = "SURVIVOR DAEMON-CHILD";
+#endif
+    char line[384];
+    std::snprintf(line, sizeof line, "%s %lu %s%s%s", label, entry.first, entry.second.c_str(), why.empty() ? "" : " -- ",
+                  why.c_str());
     Record(line);
   }
   char line[64];

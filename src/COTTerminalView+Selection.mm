@@ -7,6 +7,8 @@
 
 #if defined(_WIN32)
 #include <shellapi.h>  // ShellExecuteW, for links
+#elif !defined(__APPLE__)
+#import "COTLinkOpenTask.h"  // xdg-open, with the user's environment back inside an AppImage
 #endif
 
 void COTTerminalViewSelectionPart(void) {}
@@ -178,9 +180,10 @@ void COTTerminalViewSelectionPart(void) {}
     return YES;
   }
 #if !defined(__APPLE__)
-  // GNUstep's NSWorkspace knows no browser unless one is set up: hand it to the desktop's opener.
+  // GNUstep's NSWorkspace knows no browser unless one is set up: hand it to the desktop's opener. Inside an AppImage it
+  // gets the user's environment and directory back, not the bundled runtime's (src/COTLinkOpenTask.h).
   @try {
-    [NSTask launchedTaskWithLaunchPath:@"/usr/bin/xdg-open" arguments:[NSArray arrayWithObject:[url absoluteString]]];
+    [COTMakeLinkOpenTask(url, [[NSProcessInfo processInfo] environment]) launch];
     return YES;
   } @catch (NSException *exception) {
     (void)exception;

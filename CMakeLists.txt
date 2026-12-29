@@ -52,8 +52,10 @@ add_library(CocoaTerminal
   src/COTTerminalView+Selection.mm
 )
 if(NOT WIN32)
-  # The forkpty child's plan (Unix only; Windows starts the shell through ConPTY, src/COTConPTY.cpp).
-  target_sources(CocoaTerminal PRIVATE src/COTSpawnPlan.cpp src/COTHostEnvironment.cpp)
+  # The forkpty child's plan (Unix only; Windows starts the shell through ConPTY, src/COTConPTY.cpp), and the link
+  # opener's task (xdg-open; Windows opens links with ShellExecuteW), both given the host's environment back inside an
+  # AppImage.
+  target_sources(CocoaTerminal PRIVATE src/COTSpawnPlan.cpp src/COTHostEnvironment.cpp src/COTLinkOpenTask.mm)
 endif()
 
 add_library(CocoaTerminal::CocoaTerminal ALIAS CocoaTerminal)
@@ -428,6 +430,14 @@ if(COCOATERMINAL_BUILD_TESTS AND NOT WIN32)
   target_compile_features(CocoaTerminalSpawnTests PRIVATE cxx_std_17)
   add_test(NAME CocoaTerminalSpawnTests COMMAND CocoaTerminalSpawnTests)
   set_tests_properties(CocoaTerminalSpawnTests PROPERTIES TIMEOUT 15)
+
+  # The task a clicked link starts (xdg-open): built from synthetic environments and inspected, never launched.
+  add_executable(CocoaTerminalLinkOpenTests tests/COTLinkOpenTaskTests.mm)
+  set_target_properties(CocoaTerminalLinkOpenTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_include_directories(CocoaTerminalLinkOpenTests PRIVATE src)
+  target_link_libraries(CocoaTerminalLinkOpenTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalLinkOpenTests COMMAND CocoaTerminalLinkOpenTests)
+  set_tests_properties(CocoaTerminalLinkOpenTests PROPERTIES TIMEOUT 15)
 endif()
 
 if(COCOATERMINAL_BUILD_TESTS)

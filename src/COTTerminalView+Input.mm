@@ -142,6 +142,21 @@ static int COTZoomKeyDirection(NSEvent *event) {
 // which is Ctrl+_ (readline's and PSReadLine's undo). With Shift on a key that isn't a letter, the menu can't tell, so
 // it doesn't get the key, unless it's a zoom key (Ctrl+Shift+= is Ctrl++ on a US keyboard). macOS matches the shifted
 // character, so there the menu always may.
+#if !defined(__APPLE__)
+static BOOL COTMenuHasShiftedItem(NSMenu *menu, NSString *key) {
+  if (menu == nil || [key length] == 0) return NO;
+  for (NSMenuItem *item in [menu itemArray]) {
+    if ([item hasSubmenu]) {
+      if (COTMenuHasShiftedItem([item submenu], key)) return YES;
+    } else if ([[item keyEquivalent] isEqualToString:key] &&
+               ([item keyEquivalentModifierMask] & NSEventModifierFlagShift) != 0) {
+      return YES;
+    }
+  }
+  return NO;
+}
+#endif
+
 static BOOL COTMenuMaySeeKey(NSEvent *event) {
 #if defined(__APPLE__)
   (void)event;
@@ -157,7 +172,12 @@ static BOOL COTMenuMaySeeKey(NSEvent *event) {
   if (c >= 0xF700 && c <= 0xF8FF) {
     return YES;  // function keys, arrows: NSMenu does check Shift on these
   }
-  return [[NSCharacterSet letterCharacterSet] characterIsMember:c];
+  if ([[NSCharacterSet letterCharacterSet] characterIsMember:c]) {
+    return YES;
+  }
+  // Other shifted characters ("<", "{", "}") reach the menu only when an item asks for exactly that character with
+  // Shift: GNUstep's own match ignores Shift on them, so a host's plain item could otherwise take the key.
+  return COTMenuHasShiftedItem([NSApp mainMenu], base);
 #endif
 }
 

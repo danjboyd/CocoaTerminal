@@ -43,6 +43,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (IBAction)drawingChanged:(nullable id)sender;
 - (IBAction)openConfigFile:(nullable id)sender;
 - (IBAction)openReference:(nullable id)sender;
+// Close Tab and Close Window, with Preferences in front, close Preferences.
+- (IBAction)closeTab:(nullable id)sender;
+- (IBAction)closeWindow:(nullable id)sender;
 
 @end
 

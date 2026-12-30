@@ -51,12 +51,14 @@ static void COTApplyGNUstepSettings(void) {
 // GNUstep's X11 back end makes left Alt the Command key unless told otherwise, so Ctrl+Shift+T and the other shortcuts
 // never reached the menu. Both Ctrl keys become Command here; the terminal view sends Command+letter as the control
 // byte Ctrl+letter, so Ctrl+C still interrupts. The Control modifier moves to a key keyboards rarely have, so it
-// doesn't claim Ctrl too, and Alt stays Alt (Meta in the shell). Registered defaults are the lowest priority: a user's
+// doesn't claim Ctrl too, and left Alt is made Alt (GNUstep's default is only the right one), for Meta in the shell;
+// right Alt is left alone, as AltGr on many layouts. Registered defaults are the lowest priority: a user's
 // own GSFirstCommandKey (or a -GSFirstCommandKey argument) still wins.
 static void COTRegisterX11ModifierKeys(void) {
   NSDictionary *keys = [NSDictionary dictionaryWithObjectsAndKeys:@"Control_L", @"GSFirstCommandKey", @"Control_R",
                                                                   @"GSSecondCommandKey", @"Hyper_L", @"GSFirstControlKey",
-                                                                  @"Hyper_R", @"GSSecondControlKey", nil];
+                                                                  @"Hyper_R", @"GSSecondControlKey",
+                                                                  @"Alt_L", @"GSFirstAlternateKey", nil];
   [[NSUserDefaults standardUserDefaults] registerDefaults:keys];
 }
 #endif

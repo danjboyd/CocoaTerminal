@@ -326,6 +326,18 @@ static NSArray *COTInstalledThemes(void) {
   [[NSWorkspace sharedWorkspace] openFile:_path];
 }
 
+// Close Tab and Close Window with Preferences in front close Preferences: otherwise they went on to the terminal behind
+// it, and closing its last tab quit the app.
+- (IBAction)closeTab:(id)sender {
+  (void)sender;
+  [_window performClose:nil];
+}
+
+- (IBAction)closeWindow:(id)sender {
+  (void)sender;
+  [_window performClose:nil];
+}
+
 - (IBAction)openReference:(id)sender {
   (void)sender;
   [[NSWorkspace sharedWorkspace]

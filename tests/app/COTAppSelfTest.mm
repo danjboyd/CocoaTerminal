@@ -729,7 +729,7 @@ static unsigned long ReportedPid(COTTerminalView *view) {
     unsigned long pidB = ReportedPid([b terminalView]);
     NSUInteger before = [windows count];
     [[a window] makeKeyAndOrderFront:nil];
-    [NSApp sendAction:@selector(performClose:) to:a from:nil];
+    [NSApp sendAction:@selector(closeWindow:) to:a from:nil];
     [[b window] makeKeyAndOrderFront:nil];
     Key([b window], @"W", @"w", kMenuModifiers);
     BOOL closed = WaitFor(5, ^BOOL { return [windows count] == before - 2; });

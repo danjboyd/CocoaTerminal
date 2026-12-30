@@ -195,7 +195,7 @@ endif()
 
 if(COCOATERMINAL_BUILD_APP)
   # The config loader is the demo's, shared.
-  add_library(CocoaTerminalAppCore STATIC app/COTAppConfigStore.mm app/COTAppMenu.mm app/COTTabModel.cpp app/COTTabStripView.mm
+  add_library(CocoaTerminalAppCore STATIC app/COTAppConfigStore.mm app/COTAppMenu.mm app/COTTabModel.cpp app/COTTabStripView.mm app/COTSettings.cpp
             demo/COTConfigLoader.mm)
   set_target_properties(CocoaTerminalAppCore PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_include_directories(CocoaTerminalAppCore PUBLIC app demo)
@@ -454,7 +454,12 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_compile_features(CocoaTerminalHostEnvironmentTests PRIVATE cxx_std_17)
   add_test(NAME CocoaTerminalHostEnvironmentTests COMMAND CocoaTerminalHostEnvironmentTests)
 
-  # The v1.1 tab model (app/TABS-DESIGN.md): plain data, no window or session. Not in the app yet.
+  # The settings table: docs/CONFIG.md matches it, and Preferences' in-place edits keep the rest of the file.
+  add_executable(CocoaTerminalSettingsTests tests/COTSettingsTests.cpp app/COTSettings.cpp)
+  target_include_directories(CocoaTerminalSettingsTests PRIVATE app)
+  target_compile_features(CocoaTerminalSettingsTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalSettingsTests COMMAND CocoaTerminalSettingsTests ${CMAKE_CURRENT_SOURCE_DIR}/docs/CONFIG.md)
+  # The tab model (app/TABS-DESIGN.md): plain data, no window or session.
   add_executable(CocoaTerminalTabModelTests tests/COTTabModelTests.cpp app/COTTabModel.cpp)
   target_include_directories(CocoaTerminalTabModelTests PRIVATE app)
   target_compile_features(CocoaTerminalTabModelTests PRIVATE cxx_std_17)

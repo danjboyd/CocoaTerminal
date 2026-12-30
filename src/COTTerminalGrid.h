@@ -211,7 +211,11 @@ private:
   void rebuildVisibleCells();
   void rebuildDirtyVisibleCells();
   void rebuildVisibleRow(std::size_t row);
-  void snoopPrivateModes(const char* bytes, std::size_t length);
+  // Reads the modes below from the output, up to and including the first full reset (RIS, ESC c) if there is one.
+  // Returns how many bytes it read; *fullReset says whether they end with a full reset.
+  std::size_t snoopPrivateModes(const char* bytes, std::size_t length, bool* fullReset);
+  void writeFiltered(const char* bytes, std::size_t length);
+  void resetTrackedModes();  // their power-on values, after a full reset
   void syncCursor();
   FaintRewriter faint_;
   std::string partialCharacter_;  // a UTF-8 character the last write ended inside

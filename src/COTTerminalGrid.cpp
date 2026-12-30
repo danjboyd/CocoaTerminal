@@ -874,16 +874,15 @@ void TerminalGrid::ingest(const char* bytes, std::size_t length) {
       break;
     }
   }
-  snoopPrivateModes(bytes, length);
-  faint_.maximumRepeat = columns_;
-  std::string rewritten = faint_.rewrite(bytes, length);
-  // A character cut by the end of the write waits for the rest: libvterm would draw its pieces as U+FFFD.
-  if (!partialCharacter_.empty()) {
-    rewritten.insert(0, partialCharacter_);
-    partialCharacter_.clear();
+  // In pieces that end at each full reset, so the modes go back to their power-on values where libvterm resets:
+  // after what came before it (the snoop and libvterm's callbacks both set them) and before what follows.
+  for (std::size_t at = 0; at < length;) {
+    bool fullReset = false;
+    const std::size_t used = snoopPrivateModes(bytes + at, length - at, &fullReset);
+    writeFiltered(bytes + at, used);
+    if (fullReset) resetTrackedModes();
+    at += used;
   }
-  partialCharacter_ = makeValidUTF8(rewritten);
-  writeToVTerm(rewritten);
   vterm_screen_flush_damage(static_cast<VTermScreen*>(screenPtr_));
   syncCursor();
   rebuildDirtyVisibleCells();
@@ -903,6 +902,26 @@ void TerminalGrid::ingest(const char* bytes, std::size_t length) {
       }
     }
   }
+}
+
+void TerminalGrid::writeFiltered(const char* bytes, std::size_t length) {
+  faint_.maximumRepeat = columns_;
+  std::string rewritten = faint_.rewrite(bytes, length);
+  // A character cut by the end of the write waits for the rest: libvterm would draw its pieces as U+FFFD.
+  if (!partialCharacter_.empty()) {
+    rewritten.insert(0, partialCharacter_);
+    partialCharacter_.clear();
+  }
+  partialCharacter_ = makeValidUTF8(rewritten);
+  writeToVTerm(rewritten);
+}
+
+void TerminalGrid::resetTrackedModes() {
+  bracketedPasteEnabled_ = false;
+  focusReportingEnabled_ = false;
+  mouseMode_ = 0;
+  sgrMouseModeEnabled_ = false;
+  alternateScrollModeEnabled_ = true;  // this grid's own default (see the header), not xterm's
 }
 
 // Links closed in this write keep the text they cover, now that the screen holds it.
@@ -958,7 +977,8 @@ void TerminalGrid::writeToVTerm(const std::string& bytes) {
   }
 }
 
-void TerminalGrid::snoopPrivateModes(const char* bytes, std::size_t length) {
+std::size_t TerminalGrid::snoopPrivateModes(const char* bytes, std::size_t length, bool* fullReset) {
+  *fullReset = false;
   auto applyParam = [&](int value, bool enabled) {
     if (value == 1006) {
       sgrMouseModeEnabled_ = enabled;
@@ -985,6 +1005,10 @@ void TerminalGrid::snoopPrivateModes(const char* bytes, std::size_t length) {
         snoopBuffer_.clear();
       } else {
         snoopState_ = SnoopState::Ground;
+        if (b == 'c') {  // RIS
+          *fullReset = true;
+          return i + 1;
+        }
       }
       break;
     case SnoopState::Csi:
@@ -1014,6 +1038,7 @@ void TerminalGrid::snoopPrivateModes(const char* bytes, std::size_t length) {
       break;
     }
   }
+  return length;
 }
 
 void TerminalGrid::sendInput(const char* bytes, std::size_t length) {

@@ -20,6 +20,18 @@ The GNUstep theme for menus, window frames and the find bar, by name ("Adwaita",
 theme = "Adwaita"
 ```
 
+### `gnustep.menu_style`
+
+Where the menus go: "theme" leaves it to the window theme (GNUstep's own theme floats NeXTSTEP-style menus), "in-window" puts a menu bar in each window, "nextstep" floats them. Unset on Windows means "in-window", as before. Applies at the next launch.
+
+- Type: one of `"theme"`, `"in-window"`, `"nextstep"`
+- Default: `"theme"`
+
+```toml
+[gnustep]
+menu_style = "theme"
+```
+
 ### `colors.primary.background`
 
 The terminal's background colour.

@@ -15,6 +15,11 @@ const std::vector<Setting> &COTSettingsTable() {
      "The GNUstep theme for menus, window frames and the find bar, by name (\"Adwaita\", \"WinUITheme\", \"Cromatica\"). "
      "Applies to windows opened after the change; empty uses GNUstep's own setting.",
      "", 0, kNoRange, {}, {}},
+    {"gnustep.menu_style", SettingType::Choice, "Appearance", "Menus",
+     "Where the menus go: \"theme\" leaves it to the window theme (GNUstep's own theme floats NeXTSTEP-style menus), "
+     "\"in-window\" puts a menu bar in each window, \"nextstep\" floats them. Unset on Windows means \"in-window\", "
+     "as before. Applies at the next launch.",
+     "\"theme\"", 0, kNoRange, {"theme", "in-window", "nextstep"}, {}},
     {"colors.primary.background", SettingType::Color, "Appearance", "Background", "The terminal's background colour.",
      "\"#181818\"", 0, kNoRange, {}, {}},
     {"colors.primary.foreground", SettingType::Color, "Appearance", "Text", "The terminal's text colour.", "\"#e6e1dc\"",

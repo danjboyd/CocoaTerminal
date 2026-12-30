@@ -23,3 +23,8 @@ libtasn1-6 4.20.0-2+deb13u1; libtiff6 4.7.0-3+deb13u3; libunistring5 1.3-2; libu
 libzstd1 1.5.7+dfsg-1+deb13u1; libice6 2:1.1.1-1; libsm6 2:1.2.6-1; libx11-6 2:1.8.12-1; libxau6 1:1.0.11-1; libxcb1,
 libxcb-render0, libxcb-shm0 1.17.0-2+b1; libxdmcp6 1:1.1.5-1; libxext6 2:1.3.4-1+b3; libxfixes3 1:6.0.0-2+b4; libxft2
 2.3.6-1+b4; libxrender1 1:0.9.12-1; libxt6t64 1:1.2.1-1.2+b2.
+
+Added for 0.1.1 (gnustep-packager, from its build of the Adwaita theme at the pinned commit with this toolchain,
+2026-12-30): libglib-2.0.so.0, libgobject-2.0.so.0, libgio-2.0.so.0, libgmodule-2.0.so.0, libmount.so.1,
+libselinux.so.1, libblkid.so.1, libpcre2-8.so.0 and libatomic.so.1, which the Adwaita theme links through glib. A Debian
+desktop has them all. Package versions not recorded yet.

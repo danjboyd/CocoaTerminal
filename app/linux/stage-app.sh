@@ -59,6 +59,14 @@ rm -rf "$stage/runtime/System/Library/Headers" "$stage/runtime/System/Library/Do
 # stylesheet (a documentation tool's).
 rm -rf "$stage/runtime/System/Library/Fonts" "$stage/runtime/System/Library/Libraries/pkgconfig" \
   "$stage/runtime/System/Library/Tools/Resources/autogsdoc"
+# Trellis (the Preferences window's layout) is required, and its libraries are stripped of debug information as the
+# app is: it holds the build machine's paths.
+trellis=$(find "$stage/runtime/System/Library/Libraries" -maxdepth 1 -type f \( -name 'libTrellis.so*' -o \
+  -name 'libTrellisEngine.so*' \))
+[ -n "$trellis" ] || fail "libTrellis and libTrellisEngine not found in $root/Local/Library/Libraries (install Trellis)"
+for lib in $trellis; do
+  strip --strip-debug "$lib"
+done
 
 # GNUstep's helper programs, which gnustep-gui starts: gdnc (notifications), gpbs (pasteboard: copy and paste) and
 # make_services (first launch). The `defaults` tool isn't staged: the manifest sets no packagedDefaults, and the app

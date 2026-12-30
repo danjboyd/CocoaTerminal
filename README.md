@@ -57,8 +57,9 @@ Differences from Linux worth knowing:
   come from DirectWrite (ClearType, or `COCOATERMINAL_GL_ANTIALIAS=grayscale`), or FreeType with
   `COCOATERMINAL_GL_GLYPHS=freetype`; colour emoji included. Elsewhere glyphs come from FreeType in grayscale, as Cairo
   draws them (`COCOATERMINAL_GL_ANTIALIAS=cleartype` asks for LCD subpixel glyphs). Box drawing and block elements are drawn as exact
-  rectangles so they join. Built on Windows by default (CMake `COCOATERMINAL_GL_RENDERER`); on Linux it's off until
-  its EGL context has been tried there, and needs `egl`, `freetype2` and `fontconfig`. To try it on a machine with no
+  rectangles so they join. Built by default on Windows and Linux (CMake `COCOATERMINAL_GL_RENDERER`). On Linux it needs
+  the `egl`, `freetype2` and `fontconfig` development files; without them the library is built without it, with a
+  warning. To try it on a machine with no
   OpenGL 3.3, put Mesa's `opengl32.dll` (with `libgallium_wgl.dll` and its LLVM) beside the program and set
   `GALLIUM_DRIVER=llvmpipe`.
 

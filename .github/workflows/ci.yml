@@ -76,9 +76,10 @@ jobs:
           export PKG_CONFIG_PATH="$PREFIX/System/Library/Libraries/pkgconfig:$PREFIX/Local/Library/Libraries/pkgconfig:$PREFIX/lib/pkgconfig"
           find "$PREFIX" -name '*.pc'
           export CPATH="$PREFIX/include" LIBRARY_PATH="$PREFIX/lib"
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOCOATERMINAL_GL_RENDERER=ON \
-            -DCOCOATERMINAL_BUILD_APP=ON
+          # The OpenGL renderer by default, as anyone building from source gets it (checked below).
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOCOATERMINAL_BUILD_APP=ON
           cmake --build build
+          grep -q 'COCOATERMINAL_GL_RENDERER=1' build/build.ninja || { echo "built without the OpenGL renderer"; exit 1; }
           grep -q 'COCOATERMINAL_PREFERENCES' build/build.ninja || { echo "the app was built without Preferences"; exit 1; }
 
       # The Preferences layout: lint against its owner class, then drawn at three widths on a private display (the

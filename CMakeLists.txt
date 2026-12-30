@@ -16,12 +16,17 @@ option(COCOATERMINAL_BUILD_DEMO "Build the CocoaTerminal demo app" ON)
 option(COCOATERMINAL_BUILD_TESTS "Build CocoaTerminal tests" ON)
 # CocoaTerminal.app (app/): a small terminal on the library. Off until it ships.
 option(COCOATERMINAL_BUILD_APP "Build the CocoaTerminal app" OFF)
-# The OpenGL renderer (COCOATERMINAL_RENDERER=gl at run time). On by default on Windows; elsewhere it needs EGL,
-# FreeType and fontconfig, and is off until it has been run on Linux.
-if(WIN32)
-  option(COCOATERMINAL_GL_RENDERER "Build the OpenGL renderer" ON)
-else()
+# The OpenGL renderer (COCOATERMINAL_RENDERER=gl at run time). On by default on Windows and Linux (not on macOS,
+# which draws with Core Graphics). On Linux it needs the egl, freetype2 and fontconfig development files: when the
+# option is on only by default and they're missing, the library is built without it, with a warning; asked for
+# explicitly (-DCOCOATERMINAL_GL_RENDERER=ON), it's an error.
+if(DEFINED COCOATERMINAL_GL_RENDERER)
+  set(COT_GL_RENDERER_EXPLICIT ON)
+endif()
+if(APPLE)
   option(COCOATERMINAL_GL_RENDERER "Build the OpenGL renderer" OFF)
+else()
+  option(COCOATERMINAL_GL_RENDERER "Build the OpenGL renderer" ON)
 endif()
 
 include(GNUInstallDirs)
@@ -63,6 +68,15 @@ if(NOT WIN32 AND NOT APPLE)
 endif()
 
 add_library(CocoaTerminal::CocoaTerminal ALIAS CocoaTerminal)
+
+if(COCOATERMINAL_GL_RENDERER AND NOT APPLE AND NOT WIN32 AND NOT COT_GL_RENDERER_EXPLICIT)
+  pkg_check_modules(COT_GL_DEPENDENCIES QUIET egl freetype2 fontconfig)
+  if(NOT COT_GL_DEPENDENCIES_FOUND)
+    message(WARNING "CocoaTerminal: building without the OpenGL renderer (it needs the egl, freetype2 and fontconfig "
+                    "development files). Install them, or pass -DCOCOATERMINAL_GL_RENDERER=OFF to silence this.")
+    set(COCOATERMINAL_GL_RENDERER OFF)
+  endif()
+endif()
 
 if(COCOATERMINAL_GL_RENDERER AND NOT APPLE)
   pkg_check_modules(COT_FREETYPE REQUIRED freetype2 fontconfig)

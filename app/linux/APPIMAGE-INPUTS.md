@@ -41,8 +41,13 @@ the bundle's Info-gnustep.plist and the icon. **These exact files have not been 
    old AppImage of the same name only just before writing the new one, so a run that stops earlier leaves the old
    file looking current. The scripts can't guard this themselves: the packager creates `dist/logs` before the build
    step starts. They refuse only their own leftovers (`build-appimage/`, the stage).
-3. Set `GNUSTEP_SH` (the toolchain's GNUstep.sh, sourced by pipeline.shell's bootstrap) and
-   `GNUSTEP_TOOLCHAIN_ROOT` (the toolchain root holding Local/Library and Local/Tools), then run the pipeline.
+3. Set `GNUSTEP_SH` (the toolchain's GNUstep.sh, sourced by pipeline.shell's bootstrap),
+   `GNUSTEP_TOOLCHAIN_ROOT` (the toolchain root holding Local/Library and Local/Tools) and `COT_NOTICES_DIR` (a folder
+   holding every licence text named in `notices.txt`; the toolchain installs none). Optionally set
+   `COT_LIBVTERM_COPYRIGHT` (default `/usr/share/doc/libvterm0/copyright`). Then run the pipeline with the manifest for
+   the target: `targets/debian-13-amd64.manifest.json` for Debian 13 amd64 (its library allowlist and provenance are in
+   `targets/debian-13-amd64.md`). The generic `package.manifest.json` has an empty allowlist, which the strict
+   closure check doesn't accept for a real build.
 4. **Check the new AppImage on its own:** take it only from a run whose log ends in success, and record its name,
    size and sha256 from that run. A file in `dist/packages` is not evidence by itself.
 
@@ -84,8 +89,7 @@ stdout, which the packager keeps under `dist/logs`. Nothing of that goes into th
 
 ## Not done yet
 
-- **Licence notices for the other bundled parts:** libobjc2, libdispatch (and BlocksRuntime), GNUstep base, gui and
-  back, and the three helper programs. Where their licence files are in a toolchain is unverified, so no notice is
-  listed for them yet; the AppImage is not complete for redistribution until they are, each staged from its own
-  verified file.
-- A reviewed manifest for one target distribution with its library list and the provenance of each entry.
+- **Licence notices:** every bundled part now has its text, listed in `notices.txt` with its source commit and required
+  by stage-app.sh, and `../THIRD-PARTY-NOTICES.md` (staged too) maps each component to its text and source. The zstd,
+  musl and mimalloc versions inside the AppImage launcher are inferred, not confirmed.
+- The Debian 13 target manifest was taken from one build of 508b079; it has not been reviewed against this commit.

@@ -16,6 +16,8 @@ build=build-appimage
 for tool in cmake ninja clang clang++; do
   command -v "$tool" >/dev/null 2>&1 || { echo "build-app.sh: $tool not found on PATH" >&2; exit 1; }
 done
+# Full paths: CMake's Objective-C and Objective-C++ languages don't search PATH the way C and C++ do.
+cc=$(command -v clang); cxx=$(command -v clang++)
 [ -f CMakeLists.txt ] && [ -f app/linux/build-app.sh ] || { echo "build-app.sh: run from the repo root" >&2; exit 1; }
 [ ! -e "$build" ] || { echo "build-app.sh: $build already exists (an earlier run); remove it first" >&2; exit 1; }
 
@@ -24,8 +26,8 @@ echo "build-app.sh: $(cmake --version | head -n 1); $(clang --version | head -n 
 
 maps="-ffile-prefix-map=$PWD=. -fmacro-prefix-map=$PWD=."
 cmake -S . -B "$build" -G Ninja \
-  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-  -DCMAKE_OBJC_COMPILER=clang -DCMAKE_OBJCXX_COMPILER=clang++ \
+  -DCMAKE_C_COMPILER="$cc" -DCMAKE_CXX_COMPILER="$cxx" \
+  -DCMAKE_OBJC_COMPILER="$cc" -DCMAKE_OBJCXX_COMPILER="$cxx" \
   -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" -DCMAKE_OBJC_FLAGS="$maps" -DCMAKE_OBJCXX_FLAGS="$maps" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_SKIP_RPATH=ON \
   -DCOCOATERMINAL_BUILD_APP=ON -DCOCOATERMINAL_BUILD_TESTS=OFF -DCOCOATERMINAL_BUILD_DEMO=OFF

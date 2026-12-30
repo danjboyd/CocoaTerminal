@@ -4,6 +4,9 @@
 # repo root after app/linux/build-app.sh. Usage: app/linux/stage-app.sh <stage dir, from the repo root: dist/stage>
 #
 # GNUSTEP_TOOLCHAIN_ROOT is the GNUstep toolchain root holding Local/Library and Local/Tools (required).
+# COT_NOTICES_DIR is a folder of licence texts for the bundled parts the toolchain ships none for (required). It must
+# hold every file in app/linux/notices.txt, taken from the exact source commits that file names; every *.txt in it is
+# copied into metadata/licenses. The toolchain installs no COPYING or LICENSE files, so these can't come from it.
 # Only libobjc, libBlocksRuntime, libdispatch and libvterm are copied into runtime/lib; the system's other libraries
 # (cairo, X11, ICU, fontconfig, libstdc++ and so on) are left to the machine the AppImage runs on, and libtiff and
 # libjbig (jbigkit, GPL-2.0) may not be in the stage at all.
@@ -14,6 +17,10 @@
 set -eu
 stage=${1:?usage: stage-app.sh <stage dir>}
 root=${GNUSTEP_TOOLCHAIN_ROOT:?set GNUSTEP_TOOLCHAIN_ROOT to the toolchain root (holding Local/Library)}
+notices=${COT_NOTICES_DIR:?set COT_NOTICES_DIR to the folder of licence texts listed in app/linux/notices.txt}
+# libvterm's copyright file: Debian's, from the libvterm0 package the build linked against (settable, for a builder
+# that unpacks the package instead of installing it).
+vterm_copyright=${COT_LIBVTERM_COPYRIGHT:-/usr/share/doc/libvterm0/copyright}
 exe=build-appimage/CocoaTerminal
 here=$(dirname "$0")
 
@@ -24,6 +31,13 @@ done
 [ -x "$exe" ] || fail "$exe missing; run app/linux/build-app.sh first"
 [ -d "$root/Local/Library" ] || fail "$root/Local/Library not found"
 [ ! -e "$stage" ] || fail "$stage already exists (an earlier run); remove it first"
+[ -d "$notices" ] || fail "$notices (COT_NOTICES_DIR) not found"
+# The notice list: one file name per line, then what it is; blank lines and # comments ignored.
+required_notices=$(awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$here/notices.txt")
+[ -n "$required_notices" ] || fail "$here/notices.txt lists no notices"
+for name in $required_notices; do
+  [ -s "$notices/$name" ] || fail "$notices/$name missing or empty (listed in app/linux/notices.txt)"
+done
 
 app="$stage/app/CocoaTerminal.app"
 mkdir -p "$app/Resources" "$stage/runtime/lib" "$stage/runtime/System/Library" "$stage/runtime/System/Tools" \
@@ -61,14 +75,19 @@ copy_lib libdispatch yes
 copy_lib libvterm yes
 copy_lib libBlocksRuntime no  # part of libdispatch in some builds
 
-# The icon, and the licence files compliance.runtimeNotices lists, each required. The other bundled parts (libobjc2,
-# libdispatch, GNUstep base, gui and back, the helper programs) have no notice listed yet: where their licence files
-# are in the toolchain is unverified (APPIMAGE-INPUTS.md, "Not done yet").
+# The icon, and every licence text: CocoaTerminal's own, libvterm's (Debian's copyright file), the texts from
+# COT_NOTICES_DIR (libobjc2, libdispatch, GNUstep base, gui and back, whose licences also cover the helper programs,
+# and the AppImage launcher's parts), and THIRD-PARTY-NOTICES.md, which says which source each one came from.
 cp "$here/cocoaterminal.png" "$stage/metadata/icons/app.png"
+[ -f app/THIRD-PARTY-NOTICES.md ] || fail "app/THIRD-PARTY-NOTICES.md not found (run from the repo root)"
+cp app/THIRD-PARTY-NOTICES.md "$stage/metadata/licenses/THIRD-PARTY-NOTICES.md"
+for file in "$notices"/*.txt; do
+  cp "$file" "$stage/metadata/licenses/$(basename "$file")"
+done
 [ -f COPYING.LESSER ] || fail "COPYING.LESSER not found (run from the repo root)"
 cp COPYING.LESSER "$stage/metadata/licenses/CocoaTerminal-LGPL-2.1.txt"
-[ -f /usr/share/doc/libvterm0/copyright ] || fail "/usr/share/doc/libvterm0/copyright not found (libvterm0 installed?)"
-cp /usr/share/doc/libvterm0/copyright "$stage/metadata/licenses/libvterm-copyright.txt"
+[ -s "$vterm_copyright" ] || fail "$vterm_copyright not found (set COT_LIBVTERM_COPYRIGHT to libvterm0's copyright file)"
+cp "$vterm_copyright" "$stage/metadata/licenses/libvterm-copyright.txt"
 
 # Nothing from the system's tiff/jbig may be in the stage.
 if find "$stage" \( -name 'libjbig*' -o -name 'libtiff*' \) | grep -q .; then
@@ -81,6 +100,10 @@ for path in app/CocoaTerminal.app/CocoaTerminal app/CocoaTerminal.app/Resources/
     runtime/System/Tools/gdnc runtime/System/Tools/gpbs runtime/System/Tools/make_services; do
   [ -s "$stage/$path" ] || fail "the stage lacks $path"
 done
+for name in $required_notices THIRD-PARTY-NOTICES.md; do
+  [ -s "$stage/metadata/licenses/$name" ] || fail "the stage lacks metadata/licenses/$name"
+done
+[ ! -e "$stage/runtime/System/Tools/defaults" ] || fail "the defaults tool is in the stage; it isn't meant to be"
 for lib in libobjc libdispatch libvterm; do
   find "$stage/runtime/lib" -name "$lib*" | grep -q . || fail "the stage lacks $lib in runtime/lib"
 done

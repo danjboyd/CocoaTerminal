@@ -115,6 +115,14 @@ static NSArray *COTInstalledThemes(void) {
   [_window setReleasedWhenClosed:NO];
   [_window setTitle:@"Preferences"];
   [_window setContentView:box];
+  // Sized to its layout, not a fixed height: themes differ in control heights and in what they put in the content
+  // area (WinUI's in-window menu row cut off the footer at a fixed 520).
+  if ([box respondsToSelector:@selector(sizeWindowToFitWidth:)]) {
+    [box sizeWindowToFitWidth:620];
+  }
+  NSSize fitted = [[_window contentView] frame].size;
+  [_window setContentMinSize:NSMakeSize(360, MIN(fitted.height, 400))];
+  [_window center];
   [_window setDelegate:self];
   [_window setInitialFirstResponder:(NSView *)[box firstKeyView]];
   [self.theme removeAllItems];

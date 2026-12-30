@@ -635,8 +635,10 @@ static unsigned long ReportedPid(COTTerminalView *view) {
   {
     COTTerminalView *view = [first terminalView];
     BOOL routed = RouteReaches("L9", [first window], view);
-    Type(view, @"clear; echo find-a; echo FIND-b\r");
-    WaitFor(5, ^BOOL { return ScreenHas(view, @"FIND-b") && ScreenHas(view, @"P> "); });
+    // The output must differ from the typed line: waiting for "FIND-b" alone was met by the echoed command before
+    // `clear` ran, and the clear then wiped what the finds look for (a failure seen on a slow runner).
+    Type(view, @"clear; echo find-a; echo FIND-\"\"b\r");
+    BOOL ready = WaitFor(5, ^BOOL { return ScreenHas(view, @"FIND-b") && ScreenHas(view, @"P> "); });
     Key([first window], @"F", @"f", kMenuModifiers);
     BOOL bar = WaitFor(2, ^BOOL { return [view isFindBarVisible]; });
     [view setFindCaseSensitive:NO];
@@ -645,8 +647,9 @@ static unsigned long ReportedPid(COTTerminalView *view) {
     BOOL found2 = [view findPrevious:@"find-"];
     NSString *two = [[[view selectedText] copy] autorelease];
     [view hideFindBar];
-    Case("L9", routed && bar && found1 && found2 && [one isEqualToString:@"FIND-"] && [two isEqualToString:@"find-"],
-         [NSString stringWithFormat:@"routed=%d bar=%d first=%@ second=%@ (want FIND- then find-)", routed, bar, one, two]);
+    Case("L9", ready && routed && bar && found1 && found2 && [one isEqualToString:@"FIND-"] && [two isEqualToString:@"find-"],
+         [NSString stringWithFormat:@"ready=%d routed=%d bar=%d first=%@ second=%@ (want FIND- then find-)", ready, routed,
+                                    bar, one, two]);
   }
 
   // L10: a saved config changes open windows within 3 s, and a new window uses it.

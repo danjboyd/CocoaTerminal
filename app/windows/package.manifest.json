@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "profiles": [
+    "gnustep-gui"
+  ],
+  "package": {
+    "id": "com.danjboyd.CocoaTerminal",
+    "name": "CocoaTerminal",
+    "displayName": "CocoaTerminal",
+    "version": "0.1.0",
+    "manufacturer": "Daniel Boyd",
+    "summary": "A small terminal built on the CocoaTerminal library",
+    "license": "LGPL-2.1-or-later"
+  },
+  "pipeline": {
+    "workingDirectory": "../..",
+    "shell": {
+      "kind": "pwsh",
+      "bootstrapCommands": [],
+      "environment": {}
+    },
+    "build": {
+      "command": "if (-not (Test-Path -PathType Leaf build2/CocoaTerminal.exe)) { throw 'build2/CocoaTerminal.exe is missing: build the CocoaTerminalApp target (Release) into build2 first' }"
+    },
+    "stage": {
+      "command": "python -I app/windows/stage-msi.py dist/msi-stage build2/CocoaTerminal.exe; if ($LASTEXITCODE -ne 0) { throw \"stage-msi.py failed ($LASTEXITCODE)\" }",
+      "outputRoot": "../../dist/msi-stage"
+    }
+  },
+  "outputs": {
+    "root": "../../dist",
+    "packageRoot": "../../dist/msi-packages",
+    "logRoot": "../../dist/msi-logs",
+    "tempRoot": "../../dist/msi-tmp",
+    "validationRoot": "../../dist/msi-validation"
+  },
+  "payload": {
+    "layoutVersion": 1,
+    "stageRoot": "../../dist/msi-stage",
+    "appRoot": "app",
+    "runtimeRoot": "runtime",
+    "metadataRoot": "metadata",
+    "runtimeSeedPaths": [
+      "runtime/lib/GNUstep/Bundles/libgnustep-back-033.bundle/libgnustep-back-033.dll"
+    ]
+  },
+  "launch": {
+    "entryRelativePath": "app/CocoaTerminal.app/CocoaTerminal.exe",
+    "workingDirectory": "app/CocoaTerminal.app",
+    "pathPrepend": [
+      "runtime/bin"
+    ],
+    "arguments": [],
+    "env": {}
+  },
+  "validation": {
+    "smoke": {
+      "enabled": true,
+      "kind": "staged-layout",
+      "requiredPaths": [
+        "app/CocoaTerminal.app/CocoaTerminal.exe",
+        "app/CocoaTerminal.app/Resources/Info-gnustep.plist",
+        "runtime/bin/gnustep-gui-0_33.dll",
+        "runtime/bin/libvterm-0.dll",
+        "runtime/lib/GNUstep/Bundles/libgnustep-back-033.bundle/libgnustep-back-033.dll",
+        "runtime/etc/fonts/fonts.conf",
+        "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
+        "metadata/licenses/THIRD-PARTY-NOTICES.md",
+        "metadata/licenses/windows/FILE-PACKAGES.txt"
+      ],
+      "timeoutSeconds": 30
+    },
+    "logs": {
+      "retainOnSuccess": true
+    }
+  },
+  "integrations": {
+    "shortcutName": "CocoaTerminal"
+  },
+  "compliance": {
+    "runtimeNotices": [
+      {
+        "name": "CocoaTerminal",
+        "version": "0.1.0",
+        "license": "LGPL-2.1-or-later",
+        "source": "https://github.com/danjboyd/CocoaTerminal",
+        "stageRelativePath": "metadata/licenses/CocoaTerminal-LGPL-2.1.txt"
+      },
+      {
+        "name": "Third-party components (MSYS2 CLANG64 packages; per-package texts in metadata/licenses/windows/)",
+        "license": "See THIRD-PARTY-NOTICES.md and metadata/licenses/windows/FILE-PACKAGES.txt",
+        "source": "MSYS2 CLANG64 binary packages; sources at https://github.com/msys2/MINGW-packages",
+        "stageRelativePath": "metadata/licenses/THIRD-PARTY-NOTICES.md"
+      }
+    ]
+  },
+  "backends": {
+    "msi": {
+      "enabled": true,
+      "upgradeCode": "5f0bff59-4324-4e8f-b5e3-ff5f3c2ce1ff",
+      "installScope": "perUser",
+      "productName": "CocoaTerminal",
+      "shortcutName": "CocoaTerminal",
+      "installDirectoryName": "CocoaTerminal",
+      "launcherFileName": "CocoaTerminal.exe",
+      "unresolvedDependencyPolicy": "fail",
+      "runtimeSearchRoots": []
+    },
+    "appimage": {
+      "enabled": false
+    }
+  }
+}

@@ -23,7 +23,7 @@
     "shell": {
       "kind": "bash",
       "bootstrapCommands": [
-        ". \"${GNUSTEP_SH:?set GNUSTEP_SH to the toolchain's GNUstep.sh}\""
+        ". \"${GNUSTEP_SH:?set GNUSTEP_SH to the GNUstep.sh of the toolchain}\""
       ],
       "environment": {}
     },

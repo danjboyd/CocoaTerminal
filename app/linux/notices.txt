@@ -1,0 +1,23 @@
+# Licence texts stage-app.sh requires in COT_NOTICES_DIR, one file name per line, then where it comes from.
+# Each is the named file at the named commit of the project's own repository (the toolchain installs none).
+# libobjc2 and gnustep-base were built with local patches on top of these commits.
+libobjc2-COPYING.txt              libobjc2 b67709ad7851973fde127022d8ac6a710c82b1d5 COPYING (MIT)
+libdispatch-LICENSE.txt           swift-corelibs-libdispatch 4ce40128f607a6eb7b58077a06b7464c1518a30d LICENSE (Apache-2.0; also libBlocksRuntime)
+libs-base-COPYING.txt             libs-base d898f703e618b86f9b7ecb0f05a257cb6ed3ffac COPYING (GPL: the tools gdnc, make_services)
+libs-base-COPYING.LIB.txt         libs-base d898f703e618b86f9b7ecb0f05a257cb6ed3ffac COPYING.LIB (LGPL: the library)
+libs-base-COPYINGv3.txt           libs-base d898f703e618b86f9b7ecb0f05a257cb6ed3ffac COPYINGv3
+libs-gui-COPYING.txt              libs-gui 7892137bdedd007eba8425f766e41481ddb4fda6 COPYING
+libs-gui-COPYING.LIB.txt          libs-gui 7892137bdedd007eba8425f766e41481ddb4fda6 COPYING.LIB (LGPL: the library)
+libs-back-COPYING.txt             libs-back bf3b3ced525f08415a20d109f05be1f91492414c COPYING (GPL: the tool gpbs)
+libs-back-COPYING.LIB.txt         libs-back bf3b3ced525f08415a20d109f05be1f91492414c COPYING.LIB (LGPL: the backend)
+libs-corebase-COPYING.txt         libs-corebase e5983493d5ddf9c5b7e562f166855d9517a3f179 COPYING (in Local/Library)
+libs-corebase-COPYING.LIB.txt     libs-corebase e5983493d5ddf9c5b7e562f166855d9517a3f179 COPYING.LIB (LGPL: the library)
+# The AppImage launcher (type-2 runtime) appimagetool 1.9.1 embeds, and the parts it links.
+# The zstd, musl and mimalloc versions are inferred, not confirmed.
+appimage-runtime-LICENSE.txt      AppImage type2-runtime (MIT)
+launcher-libfuse-LGPL2.txt        libfuse (LGPL-2.1)
+launcher-squashfuse-LICENSE.txt   squashfuse
+launcher-zlib-LICENSE.txt         zlib
+launcher-libzstd-LICENSE.txt      zstd
+launcher-mimalloc-LICENSE.txt     mimalloc
+launcher-musl-COPYRIGHT.txt       musl

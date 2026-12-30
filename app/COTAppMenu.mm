@@ -34,6 +34,7 @@ NSMenu *COTAppMainMenu(void) {
   COTItem(shell, @"Close Window", @selector(closeWindow:), nil);
   COTItem(shell, @"Next Tab", @selector(selectNextTab:), @"]");
   COTItem(shell, @"Previous Tab", @selector(selectPreviousTab:), @"[");
+  COTItem(shell, @"Preferences...", @selector(showPreferences:), @",");
   COTItem(shell, @"Quit", @selector(terminate:), @"q");
 
   NSMenu *edit = COTSubmenu(main, @"Edit");

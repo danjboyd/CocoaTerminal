@@ -11,6 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface COTAppDelegate : NSObject <NSApplicationDelegate, COTTerminalWindowControllerOwner>
 - (IBAction)newWindow:(nullable id)sender;
+- (IBAction)showPreferences:(nullable id)sender;
 @end
 
 NS_ASSUME_NONNULL_END

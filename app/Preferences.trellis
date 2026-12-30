@@ -1,0 +1,83 @@
+<!-- owner: COTPreferencesController -->
+<!-- CocoaTerminal Preferences, Appearance pane. Every control writes one config.toml key (app/COTSettings.cpp);
+     the window theme draws the controls, Trellis only lays them out. -->
+<column id="page" class="page">
+  <segmented id="panes" class="panes" a11y-label="Pane" selected="Appearance" items="Appearance"/>
+  <column class="group">
+    <label class="group-title" no-outlet="yes">Window</label>
+    <row class="field-row">
+      <label class="field-label" no-outlet="yes" label-for="theme">Window theme</label>
+      <column class="control">
+        <popup id="theme" action="themeChanged:" items="GNUstep"/>
+        <text class="hint" no-outlet="yes">Menus, window frames and the find bar. Applies to windows opened after the change.</text>
+      </column>
+    </row>
+    <row class="field-row">
+      <label class="field-label" no-outlet="yes" label-for="menus">Menus</label>
+      <column class="control">
+        <popup id="menus" action="menusChanged:" items="As the theme has them, In each window, Floating (NeXTSTEP)"/>
+        <text class="hint" no-outlet="yes">Applies at the next launch.</text>
+      </column>
+    </row>
+  </column>
+  <column class="group">
+    <label class="group-title" no-outlet="yes">Terminal</label>
+    <row class="field-row">
+      <label class="field-label" no-outlet="yes" label-for="scheme">Colour scheme</label>
+      <popup id="scheme" class="control" action="schemeChanged:" items="Default dark, Light, Solarized dark, Tomorrow night, Custom"/>
+    </row>
+    <row class="field-row">
+      <label class="field-label" no-outlet="yes" label-for="fontFamily">Font</label>
+      <row class="control font-row">
+        <field id="fontFamily" class="grow" action="fontChanged:" placeholder="System monospace"/>
+        <label no-outlet="yes" label-for="fontSize">Size</label>
+        <field id="fontSize" class="size" action="fontChanged:" placeholder="13"/>
+      </row>
+    </row>
+    <row class="field-row">
+      <label class="field-label" no-outlet="yes" label-for="opacity">Background opacity</label>
+      <row class="control slider-row">
+        <slider id="opacity" class="grow" action="opacityChanged:" min="0.3" max="1" value="1"/>
+        <label id="opacityValue" class="value">100%</label>
+      </row>
+    </row>
+    <row class="field-row">
+      <label class="field-label" no-outlet="yes" label-for="drawing">Drawing</label>
+      <column class="control">
+        <popup id="drawing" action="drawingChanged:" items="Automatic, OpenGL, Cairo"/>
+        <text class="hint" no-outlet="yes">Automatic uses OpenGL when it can draw straight into the window and the background is opaque.</text>
+      </column>
+    </row>
+  </column>
+  <text id="message" class="message" hidden="yes">Message</text>
+  <separator/>
+  <row class="footer">
+    <text id="configPath" class="path grow">Saved to config.toml</text>
+    <button action="openConfigFile:">Open Config File</button>
+    <button action="openReference:">Settings Reference</button>
+  </row>
+</column>
+
+<style>
+  .page        { container-type: inline-size; padding: 18px 20px; gap: 14px; min-width: 340px; }
+  .panes       { align-self: center; }
+  .group       { gap: 10px; }
+  .group-title { font-weight: bold; }
+  .field-row   { flex-direction: column; align-items: stretch; gap: 4px; }
+  .control     { gap: 4px; max-width: 420px; }
+  .font-row    { flex-direction: row; align-items: center; gap: 8px; }
+  .slider-row  { flex-direction: row; align-items: center; gap: 10px; }
+  .grow        { flex: 1; min-width: 80px; }
+  .size        { width: 56px; }
+  .value       { width: 44px; }
+  .hint        { font-size: 11px; color: GrayText; }
+  .message     { color: -tr-error; }
+  .footer      { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .path        { font-size: 11px; color: GrayText; }
+
+  @container (min-width: 520px) {
+    .field-row   { flex-direction: row; align-items: baseline; gap: 12px; }
+    .field-label { flex: 0 0 150px; text-align: end; }
+    .control     { flex: 1; }
+  }
+</style>

@@ -5,11 +5,17 @@
 
 #import "COTAppConfigStore.h"
 #import "COTAppMenu.h"
+#if defined(COCOATERMINAL_PREFERENCES)
+#import "COTPreferencesController.h"
+#endif
 
 @implementation COTAppDelegate {
   COTAppConfigStore *_config;
   NSMutableArray *_windows;  // COTTerminalWindowController, one per open window
   NSTimer *_configTimer;
+#if defined(COCOATERMINAL_PREFERENCES)
+  COTPreferencesController *_preferences;
+#endif
 }
 
 - (instancetype)init {
@@ -52,6 +58,44 @@
   if (![controller showAndStartWithError:&error]) {
     // -showAndStartWithError: closed the window, which removed it from _windows.
     fprintf(stderr, "CocoaTerminal: the shell didn't start: %s\n", [[error localizedDescription] UTF8String]);
+  }
+}
+
+// Preferences: the Trellis window where it's built in, else the config file in the system's editor.
+- (IBAction)showPreferences:(id)sender {
+  (void)sender;
+#if defined(COCOATERMINAL_PREFERENCES)
+  if (_preferences == nil) {
+    _preferences = [[COTPreferencesController alloc] initWithWriteHandler:^(NSString *path) {
+      [self configWrittenToPath:path];
+    }];
+  }
+  [_preferences showWindow];
+#else
+  NSString *path = [_config path];
+  if (path == nil) {
+    fprintf(stderr, "CocoaTerminal: no config file yet; see docs/CONFIG.md\n");
+    return;
+  }
+  [[NSWorkspace sharedWorkspace] openFile:path];
+#endif
+}
+
+// Preferences saved the config. A file the store wasn't watching (the first save, or the copy made from Alacritty's
+// file) gets a new store, applied now; the store's own file is picked up by the next check, as any save is.
+- (void)configWrittenToPath:(NSString *)path {
+  if ([path isEqualToString:[_config path]]) return;
+  COTAppConfigStore *fresh = [[COTAppConfigStore alloc] initWithPath:path];
+  if ([fresh lastError] != nil) {
+    fprintf(stderr, "CocoaTerminal: config not used: %s\n", [[fresh lastError] UTF8String]);
+    [fresh release];
+    return;
+  }
+  [_config release];
+  _config = fresh;
+  COTTerminalTheme *theme = [[_config configuration] theme];
+  for (COTTerminalWindowController *controller in [[_windows copy] autorelease]) {
+    [controller applyTheme:theme];
   }
 }
 
@@ -99,6 +143,9 @@
   [_configTimer release];
   [_windows release];
   [_config release];
+#if defined(COCOATERMINAL_PREFERENCES)
+  [_preferences release];
+#endif
   [super dealloc];
 }
 

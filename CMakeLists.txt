@@ -201,6 +201,25 @@ if(COCOATERMINAL_BUILD_APP)
   target_include_directories(CocoaTerminalAppCore PUBLIC app demo)
   target_link_libraries(CocoaTerminalAppCore PUBLIC CocoaTerminal::CocoaTerminal)
 
+  # The Preferences window is laid out with Trellis (github.com/danjboyd/gnustep-trellis). Without it the app builds
+  # all the same, and Preferences... opens the config file instead.
+  find_path(TRELLIS_INCLUDE_DIR Trellis/TRLoader.h HINTS ${GNUSTEP_LOCAL_HEADERS} ENV GNUSTEP_LOCAL_HEADERS)
+  find_library(TRELLIS_LIBRARY Trellis HINTS ${GNUSTEP_LOCAL_LIBRARIES} ENV GNUSTEP_LOCAL_LIBRARIES)
+  find_library(TRELLIS_ENGINE_LIBRARY TrellisEngine HINTS ${GNUSTEP_LOCAL_LIBRARIES} ENV GNUSTEP_LOCAL_LIBRARIES)
+  if(TRELLIS_INCLUDE_DIR AND TRELLIS_LIBRARY AND TRELLIS_ENGINE_LIBRARY)
+    message(STATUS "CocoaTerminal app: Preferences with Trellis (${TRELLIS_LIBRARY})")
+    file(READ app/Preferences.trellis COT_PREFERENCES_MARKUP)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS app/Preferences.trellis)
+    configure_file(app/COTPreferencesMarkup.h.in ${CMAKE_CURRENT_BINARY_DIR}/generated/COTPreferencesMarkup.h @ONLY)
+    target_sources(CocoaTerminalAppCore PRIVATE app/COTPreferencesController.mm)
+    set_source_files_properties(app/COTPreferencesController.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-fblocks")
+    target_include_directories(CocoaTerminalAppCore PRIVATE ${TRELLIS_INCLUDE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/generated)
+    target_compile_definitions(CocoaTerminalAppCore PUBLIC COCOATERMINAL_PREFERENCES=1)
+    target_link_libraries(CocoaTerminalAppCore PUBLIC ${TRELLIS_LIBRARY} ${TRELLIS_ENGINE_LIBRARY})
+  else()
+    message(STATUS "CocoaTerminal app: Trellis not found; Preferences... opens the config file")
+  endif()
+
   # WIN32: a GUI program, no console window (MinGW still enters it at main()).
   add_executable(CocoaTerminalApp WIN32 app/main.mm app/COTAppDelegate.mm app/COTTerminalWindowController.mm)
   set_target_properties(CocoaTerminalApp PROPERTIES LINKER_LANGUAGE OBJCXX OUTPUT_NAME CocoaTerminal)

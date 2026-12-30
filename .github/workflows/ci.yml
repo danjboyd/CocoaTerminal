@@ -58,14 +58,50 @@ jobs:
           path: ${{ env.PREFIX }}
           key: ${{ steps.gnustep.outputs.cache-primary-key }}
 
+      # Trellis lays out the app's Preferences window. Pinned to a release tag; built into the GNUstep prefix.
+      - name: Trellis
+        env:
+          TRELLIS_TAG: v0.13.7
+        run: |
+          set +u; . "$PREFIX/System/Library/Makefiles/GNUstep.sh"
+          export CPATH="$PREFIX/include" LIBRARY_PATH="$PREFIX/lib" LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH"
+          git clone -q --depth 1 -b "$TRELLIS_TAG" https://github.com/danjboyd/gnustep-trellis.git "$RUNNER_TEMP/trellis"
+          cd "$RUNNER_TEMP/trellis"
+          make -j"$(nproc)" hot_reload=no
+          make install hot_reload=no
+
       - name: Build
         run: |
           set +u; . "$PREFIX/System/Library/Makefiles/GNUstep.sh"
           export PKG_CONFIG_PATH="$PREFIX/System/Library/Libraries/pkgconfig:$PREFIX/Local/Library/Libraries/pkgconfig:$PREFIX/lib/pkgconfig"
           find "$PREFIX" -name '*.pc'
           export CPATH="$PREFIX/include" LIBRARY_PATH="$PREFIX/lib"
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOCOATERMINAL_GL_RENDERER=ON
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCOCOATERMINAL_GL_RENDERER=ON \
+            -DCOCOATERMINAL_BUILD_APP=ON
           cmake --build build
+          grep -q 'COCOATERMINAL_PREFERENCES' build/build.ninja || { echo "the app was built without Preferences"; exit 1; }
+
+      # The Preferences layout: lint against its owner class, then drawn at three widths on a private display (the
+      # PNGs are kept as an artifact).
+      - name: Preferences layout
+        run: |
+          set +u; . "$PREFIX/System/Library/Makefiles/GNUstep.sh"
+          export LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH"
+          T="$RUNNER_TEMP/trellis"
+          "$T/obj/trellis-lint" app/Preferences.trellis --owner app/COTPreferencesController.h
+          mkdir -p "$RUNNER_TEMP/prefs"
+          TRELLIS_TOOLCHAIN= TRELLIS_GNUSTEP_HOME="$RUNNER_TEMP/th" "$T/scripts/run-headless.sh" "$T/obj/trellis-render" \
+            "$PWD/app/Preferences.trellis" --widths 360,520,680 --png "$RUNNER_TEMP/prefs/preferences.png" \
+            --json "$RUNNER_TEMP/prefs/preferences.json" --lint
+
+      - name: Keep the Preferences pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: preferences-layout
+          path: ${{ runner.temp }}/prefs
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Test
         env:

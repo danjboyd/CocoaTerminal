@@ -6,7 +6,7 @@
   "package": {
     "id": "com.danjboyd.CocoaTerminal",
     "name": "CocoaTerminal",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "manufacturer": "Daniel Boyd",
     "summary": "A small terminal built on the CocoaTerminal library",
     "license": "LGPL-2.1-or-later"
@@ -14,7 +14,11 @@
   "hostDependencies": {
     "linux": {
       "aptPackages": [
-        "libvterm-dev"
+        "libvterm-dev",
+        "libegl-dev",
+        "libgl-dev",
+        "libfreetype-dev",
+        "libfontconfig-dev"
       ]
     }
   },
@@ -213,7 +217,7 @@
     "runtimeNotices": [
       {
         "name": "CocoaTerminal",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/danjboyd/CocoaTerminal",
         "stageRelativePath": "metadata/licenses/CocoaTerminal-LGPL-2.1.txt"
@@ -352,6 +356,13 @@
         "stageRelativePath": "metadata/licenses/launcher-musl-COPYRIGHT.txt"
       },
       {
+        "name": "Trellis",
+        "version": "0.14.0 (90972530)",
+        "license": "LGPL-2.1-or-later",
+        "homepage": "https://github.com/danjboyd/gnustep-trellis",
+        "stageRelativePath": "metadata/licenses/trellis-COPYING.LIB.txt"
+      },
+      {
         "name": "Third-party notices",
         "version": "0.1.0",
         "license": "see file",
@@ -359,5 +370,66 @@
         "stageRelativePath": "metadata/licenses/THIRD-PARTY-NOTICES.md"
       }
     ]
-  }
+  },
+  "themeInputs": [
+    {
+      "name": "Adwaita",
+      "repo": "https://github.com/danjboyd/plugins-themes-Adwaita.git",
+      "ref": "d0a58487a8f05823c70c7a7aafcaceb679042187",
+      "platforms": [
+        "appimage"
+      ],
+      "required": true,
+      "licenses": [
+        {
+          "file": "COPYING.LIB",
+          "license": "LGPL-2.1-or-later"
+        },
+        {
+          "file": "THIRD-PARTY-NOTICES",
+          "name": "Adwaita theme images"
+        }
+      ]
+    },
+    {
+      "name": "Cromatica",
+      "repo": "https://github.com/danjboyd/cromatica-theme.git",
+      "ref": "5ecb42e30a86597dfe63e7abdc4fd9a704d17992",
+      "sourceSubdirectory": "theme",
+      "platforms": [
+        "appimage"
+      ],
+      "required": true,
+      "licenses": [
+        {
+          "file": "COPYING",
+          "license": "LGPL-2.1-or-later"
+        },
+        {
+          "file": "NOTICE",
+          "name": "Cromatica notice"
+        },
+        {
+          "file": "theme/Resources/Fonts/OFL.txt",
+          "name": "Cromatica Sans font",
+          "license": "OFL-1.1"
+        }
+      ]
+    },
+    {
+      "name": "WinUITheme",
+      "repo": "https://github.com/danjboyd/plugins-themes-winuitheme.git",
+      "ref": "943bcf1f47ea1e91a6ea860ed6a86ee1ea96bb17",
+      "platforms": [
+        "appimage"
+      ],
+      "required": false,
+      "licenses": [
+        {
+          "file": "COPYING.LIB",
+          "license": "LGPL-2.1-or-later"
+        }
+      ]
+    }
+  ]
 }

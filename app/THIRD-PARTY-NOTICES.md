@@ -25,6 +25,8 @@ commit named, because the toolchain installs none.
 | GNUstep Back, and the tool gpbs | libs-back bf3b3ced525f08415a20d109f05be1f91492414c | LGPL-2.1-or-later (library), GPL (tool) | libs-back-COPYING.LIB.txt, libs-back-COPYING.txt |
 | GNUstep CoreBase (in the toolchain's Local/Library) | libs-corebase e5983493d5ddf9c5b7e562f166855d9517a3f179 | LGPL-2.1-or-later | libs-corebase-COPYING.LIB.txt, libs-corebase-COPYING.txt |
 | libvterm | Debian libvterm0 0.3.3-3+b1 | MIT | libvterm-copyright.txt |
+| Trellis (libTrellis, libTrellisEngine: the Preferences window's layout) | gnustep-trellis v0.14.0, 90972530 | LGPL-2.1-or-later | trellis-COPYING.LIB.txt |
+| Window themes Adwaita, Cromatica and WinUI (WinUI when it builds) | built by gnustep-packager from the commits in the manifest's themeInputs | LGPL-2.1-or-later; Cromatica Sans font OFL-1.1 | in each theme's folder, as the packager stages them |
 | AppImage type-2 runtime (the launcher) | embedded by appimagetool 1.9.1 | MIT | appimage-runtime-LICENSE.txt |
 | In the launcher: libfuse, squashfuse, zlib | as embedded by appimagetool 1.9.1 | LGPL-2.1, BSD, Zlib | launcher-libfuse-LGPL2.txt, launcher-squashfuse-LICENSE.txt, launcher-zlib-LICENSE.txt |
 | In the launcher: zstd, mimalloc, musl | versions inferred, not confirmed | BSD-3-Clause, MIT, MIT | launcher-libzstd-LICENSE.txt, launcher-mimalloc-LICENSE.txt, launcher-musl-COPYRIGHT.txt |

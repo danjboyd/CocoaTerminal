@@ -53,7 +53,6 @@
     "entryRelativePath": "app/CocoaTerminal.app/CocoaTerminal",
     "workingDirectory": "app/CocoaTerminal.app",
     "pathPrepend": [
-      "runtime/bin",
       "runtime/System/Tools"
     ],
     "env": {

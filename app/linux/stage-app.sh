@@ -25,7 +25,7 @@ exe=build-appimage/CocoaTerminal
 here=$(dirname "$0")
 
 fail() { echo "stage-app.sh: $*" >&2; exit 1; }
-for tool in ldd awk find sort sha256sum; do
+for tool in ldd awk find sort sha256sum strip; do
   command -v "$tool" >/dev/null 2>&1 || fail "$tool not found on PATH"
 done
 [ -x "$exe" ] || fail "$exe missing; run app/linux/build-app.sh first"
@@ -43,8 +43,10 @@ app="$stage/app/CocoaTerminal.app"
 mkdir -p "$app/Resources" "$stage/runtime/lib" "$stage/runtime/System/Library" "$stage/runtime/System/Tools" \
   "$stage/metadata/icons" "$stage/metadata/licenses"
 
-# The app bundle.
+# The app bundle. Debug information is stripped: it holds the toolchain's header paths (the prefix maps cover only
+# this checkout), and the package needs none of it.
 cp "$exe" "$app/CocoaTerminal"
+strip --strip-debug "$app/CocoaTerminal"
 cp "$here/Info-gnustep.plist" "$app/Resources/Info-gnustep.plist"
 cp "$here/cocoaterminal.png" "$app/Resources/CocoaTerminal.png"
 
@@ -52,6 +54,11 @@ cp "$here/cocoaterminal.png" "$app/Resources/CocoaTerminal.png"
 # tar pipe, whose first half could fail unnoticed under sh), then the two folders removed.
 cp -R "$root/Local/Library/." "$stage/runtime/System/Library/"
 rm -rf "$stage/runtime/System/Library/Headers" "$stage/runtime/System/Library/Documentation"
+# Left out as well: GNUstep's URW Type 1 fonts (their own terms, no licence text in the toolchain, and unused: the app
+# draws text through fontconfig and cairo), the pkg-config files (they hold the build machine's paths) and autogsdoc's
+# stylesheet (a documentation tool's).
+rm -rf "$stage/runtime/System/Library/Fonts" "$stage/runtime/System/Library/Libraries/pkgconfig" \
+  "$stage/runtime/System/Library/Tools/Resources/autogsdoc"
 
 # GNUstep's helper programs, which gnustep-gui starts: gdnc (notifications), gpbs (pasteboard: copy and paste) and
 # make_services (first launch). The `defaults` tool isn't staged: the manifest sets no packagedDefaults, and the app
@@ -104,6 +111,9 @@ for name in $required_notices THIRD-PARTY-NOTICES.md; do
   [ -s "$stage/metadata/licenses/$name" ] || fail "the stage lacks metadata/licenses/$name"
 done
 [ ! -e "$stage/runtime/System/Tools/defaults" ] || fail "the defaults tool is in the stage; it isn't meant to be"
+for path in runtime/System/Library/Fonts runtime/System/Library/Libraries/pkgconfig; do
+  [ ! -e "$stage/$path" ] || fail "$path is in the stage; it isn't meant to be"
+done
 for lib in libobjc libdispatch libvterm; do
   find "$stage/runtime/lib" -name "$lib*" | grep -q . || fail "the stage lacks $lib in runtime/lib"
 done

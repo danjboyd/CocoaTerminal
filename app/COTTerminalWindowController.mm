@@ -334,8 +334,22 @@ static BOOL COTAddTabbedWindow(NSWindow *window, NSWindow *added) {
   [self closeTabWithId:_tabs.selected()];
 }
 
+// The theme's "+": the new window is only made and shown. The shared tabbing code remembers whose "+" was pressed and
+// adds the first window ordered in during this call to that group itself; adding it here as well clashed (no tab
+// opened under WinUI).
 - (IBAction)newWindowForTab:(id)sender {
-  [self newTab:sender];
+  (void)sender;
+  if (_closed) return;
+  if (![[self class] usesWindowTabbing]) {
+    [self newTab:nil];
+    return;
+  }
+  COTTerminalWindowController *added = [_owner makeTerminalWindowControllerForTab];
+  if (added == nil) return;
+  NSError *error = nil;
+  if (![added showAndStartWithError:&error]) {
+    fprintf(stderr, "CocoaTerminal: the shell didn't start: %s\n", [[error localizedDescription] UTF8String]);
+  }
 }
 
 - (IBAction)closeWindow:(id)sender {

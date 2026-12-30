@@ -30,7 +30,7 @@ NSMenu *COTAppMainMenu(void) {
   NSMenu *shell = COTSubmenu(main, @"Shell");
   COTItem(shell, @"New Tab", @selector(newTab:), @"t");
   COTItem(shell, @"New Window", @selector(newWindow:), @"n");
-  COTItem(shell, @"Close Tab", @selector(performClose:), @"w");
+  COTItem(shell, @"Close Tab", @selector(closeTab:), @"w");
   COTItem(shell, @"Close Window", @selector(closeWindow:), nil);
   COTItem(shell, @"Next Tab", @selector(selectNextTab:), @"]");
   COTItem(shell, @"Previous Tab", @selector(selectPreviousTab:), @"[");

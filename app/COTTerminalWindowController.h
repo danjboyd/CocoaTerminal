@@ -13,12 +13,23 @@ NS_ASSUME_NONNULL_BEGIN
 // The window has closed and its session is ended; the owner drops its reference (the controller is released on the
 // next turn of the run loop, never inside the window's own close).
 - (void)terminalWindowControllerDidClose:(COTTerminalWindowController *)controller;
+// Window tabbing (+usesWindowTabbing): a new controller for a new tab, not yet shown, which the owner keeps as it keeps
+// any window. nil when it couldn't be made.
+- (nullable COTTerminalWindowController *)makeTerminalWindowControllerForTab;
 @end
 
 // One window and its tabs (app/TABS-DESIGN.md). Each tab is one terminal view with its own session; nothing is shared
-// between tabs or windows but the configuration they were created from, which each copies. The strip shows from the
-// second tab; a shell exiting closes its own tab, and the last tab closing closes the window.
+// between tabs or windows but the configuration they were created from, which each copies. A shell exiting closes its
+// own tab, and the last tab closing closes the window.
+//
+// Two ways to show tabs. Where the window theme provides Apple's window tabbing (Adwaita and WinUI do, through the
+// shared WindowTabbing code), each tab is its own window in the system's tab group, and the theme draws the tab bar in
+// its own style. Elsewhere the window holds its tabs itself and draws COTTabStripView from the second tab.
 @interface COTTerminalWindowController : NSObject <NSWindowDelegate>
+
+// Whether tabs are windows in a tab group (the theme draws the bar). Decided once per process: the theme can't change
+// without a relaunch. COCOATERMINAL_TABS=strip (environment) forces the app's own strip.
++ (BOOL)usesWindowTabbing;
 
 - (instancetype)initWithConfiguration:(COTTerminalConfiguration *)configuration
                                 owner:(id<COTTerminalWindowControllerOwner>)owner;
@@ -36,13 +47,15 @@ NS_ASSUME_NONNULL_BEGIN
 // The selected tab's view.
 @property (nonatomic, readonly) COTTerminalView *terminalView;
 @property (nonatomic, readonly) NSUInteger tabCount;
-// Whether the tab strip is in the window (two or more tabs).
+// Whether the app's own tab strip is in the window (two or more tabs; never with window tabbing).
 @property (nonatomic, readonly, getter=isTabStripVisible) BOOL tabStripVisible;
 
 // Menu actions, reached through the window delegate in the responder chain.
 - (IBAction)newTab:(nullable id)sender;
-// Close Tab (the window, when it's the last tab).
-- (IBAction)performClose:(nullable id)sender;
+// Close Tab (the window, when it's the last tab). Not -performClose:, which NSWindow answers first as Close Window.
+- (IBAction)closeTab:(nullable id)sender;
+// The window theme's "+" (window tabbing).
+- (IBAction)newWindowForTab:(nullable id)sender;
 - (IBAction)closeWindow:(nullable id)sender;
 - (IBAction)selectNextTab:(nullable id)sender;
 - (IBAction)selectPreviousTab:(nullable id)sender;

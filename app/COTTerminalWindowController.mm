@@ -29,6 +29,29 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
 @interface COTTerminalWindowController () <COTTabStripViewDelegate>
 @end
 
+// Apple's window tabbing, called through the runtime: GNUstep's headers don't declare it (the theme's shared code adds
+// it at run time), and on macOS it's always there.
+static void COTSetWindowTabbing(NSWindow *window) {
+  SEL identifier = NSSelectorFromString(@"setTabbingIdentifier:");
+  SEL mode = NSSelectorFromString(@"setTabbingMode:");
+  if ([window respondsToSelector:identifier]) {
+    [window performSelector:identifier withObject:@"CocoaTerminal"];
+  }
+  if ([window respondsToSelector:mode]) {
+    typedef void (*SetMode)(id, SEL, NSInteger);
+    // Automatic, not Preferred: Preferred would also put New Window's window in the group. Tabs are added explicitly.
+    ((SetMode)[window methodForSelector:mode])(window, mode, 0);  // NSWindowTabbingModeAutomatic
+  }
+}
+
+static BOOL COTAddTabbedWindow(NSWindow *window, NSWindow *added) {
+  SEL add = NSSelectorFromString(@"addTabbedWindow:ordered:");
+  if (![window respondsToSelector:add]) return NO;
+  typedef void (*AddTab)(id, SEL, NSWindow *, NSInteger);
+  ((AddTab)[window methodForSelector:add])(window, add, added, 1);  // NSWindowAbove
+  return YES;
+}
+
 @implementation COTTerminalWindowController {
   id<COTTerminalWindowControllerOwner> _owner;  // not retained: the owner holds us
   COTTerminalConfiguration *_configuration;     // copied per tab
@@ -40,6 +63,16 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
 }
 
 @synthesize window = _window;
+
++ (BOOL)usesWindowTabbing {
+  static int decided = -1;
+  if (decided < 0) {
+    NSString *choice = [[[NSProcessInfo processInfo] environment] objectForKey:@"COCOATERMINAL_TABS"];
+    decided = ![[choice lowercaseString] isEqualToString:@"strip"] &&
+              [NSWindow instancesRespondToSelector:NSSelectorFromString(@"addTabbedWindow:ordered:")];
+  }
+  return decided == 1;
+}
 
 - (instancetype)initWithConfiguration:(COTTerminalConfiguration *)configuration
                                 owner:(id<COTTerminalWindowControllerOwner>)owner {
@@ -60,6 +93,7 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
                                             defer:NO];
   [_window setReleasedWhenClosed:NO];
   [_window setTitle:@"CocoaTerminal"];
+  if ([[self class] usesWindowTabbing]) COTSetWindowTabbing(_window);
   NSRect content = [[_window contentView] bounds];
   CGFloat stripHeight = [COTTabStripView preferredHeight];
   _strip = [[COTTabStripView alloc]
@@ -120,7 +154,7 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
   if (_closed) return;
   NSView *content = [_window contentView];
   NSRect bounds = [content bounds];
-  BOOL strip = _tabs.stripVisible();
+  BOOL strip = _tabs.stripVisible() && ![[self class] usesWindowTabbing];
   CGFloat stripHeight = strip ? [COTTabStripView preferredHeight] : 0;
   if (strip && [_strip superview] != content) {
     [_strip setFrame:NSMakeRect(0, NSHeight(bounds) - stripHeight, NSWidth(bounds), stripHeight)];
@@ -150,9 +184,6 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
     [item setSelected:tab.id == _tabs.selected()];
     [items addObject:item];
   }
-  COTTerminalTheme *theme = [_configuration theme];
-  [_strip setSelectedColor:[theme backgroundColor]];
-  [_strip setTextColor:[theme foregroundColor]];
   [_strip setItems:items];
   if (!_tabs.empty()) [_window setTitle:COTNS(_tabs.windowTitle())];
 }
@@ -162,7 +193,7 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
 }
 
 // Ends a tab's session and drops its view. The last tab closing closes the window.
-- (void)closeTab:(cot::TabModel::TabId)tab {
+- (void)closeTabWithId:(cot::TabModel::TabId)tab {
   COTTerminalView *view = [self viewForTab:tab];
   if (view == nil) return;
   [[view retain] autorelease];
@@ -199,7 +230,7 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
 }
 
 - (void)closeTabNumber:(NSNumber *)tab {
-  [self closeTab:[tab unsignedLongLongValue]];
+  [self closeTabWithId:[tab unsignedLongLongValue]];
 }
 
 - (void)terminalDidUpdate:(NSNotification *)note {
@@ -221,7 +252,7 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
 
 - (void)tabStrip:(COTTabStripView *)strip didCloseTabAtIndex:(NSUInteger)index {
   (void)strip;
-  if (index < _tabs.count()) [self closeTab:_tabs.tabs()[index].id];
+  if (index < _tabs.count()) [self closeTabWithId:_tabs.tabs()[index].id];
 }
 
 - (void)tabStripDidRequestNewTab:(COTTabStripView *)strip {
@@ -278,18 +309,33 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
 - (IBAction)newTab:(id)sender {
   (void)sender;
   if (_closed) return;
+  if ([[self class] usesWindowTabbing]) {
+    // A window of its own, joined to this window's tab group; the theme draws the bar.
+    COTTerminalWindowController *added = [_owner makeTerminalWindowControllerForTab];
+    if (added == nil) return;
+    COTAddTabbedWindow(_window, [added window]);
+    NSError *error = nil;
+    if (![added showAndStartWithError:&error]) {
+      fprintf(stderr, "CocoaTerminal: the shell didn't start: %s\n", [[error localizedDescription] UTF8String]);
+    }
+    return;
+  }
   [self addTabSelecting:YES];
   cot::TabModel::TabId tab = _tabs.selected();
   NSError *error = nil;
   if (![self startTab:tab error:&error]) {
     fprintf(stderr, "CocoaTerminal: the shell didn't start: %s\n", [[error localizedDescription] UTF8String]);
-    [self closeTab:tab];
+    [self closeTabWithId:tab];
   }
 }
 
-- (IBAction)performClose:(id)sender {
+- (IBAction)closeTab:(id)sender {
   (void)sender;
-  [self closeTab:_tabs.selected()];
+  [self closeTabWithId:_tabs.selected()];
+}
+
+- (IBAction)newWindowForTab:(id)sender {
+  [self newTab:sender];
 }
 
 - (IBAction)closeWindow:(id)sender {
@@ -333,7 +379,9 @@ static std::string COTShellName(COTTerminalConfiguration *configuration) {
 
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
   SEL action = [item action];
-  if (action == @selector(selectNextTab:) || action == @selector(selectPreviousTab:)) return _tabs.count() >= 2;
+  if (action == @selector(selectNextTab:) || action == @selector(selectPreviousTab:)) {
+    return [[self class] usesWindowTabbing] || _tabs.count() >= 2;  // with tabbing, the window acts on its group
+  }
   return !_closed;
 }
 

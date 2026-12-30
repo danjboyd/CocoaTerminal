@@ -61,6 +61,14 @@
   }
 }
 
+// A tab's own window under window tabbing: kept like any window; the caller adds it to the group and starts it.
+- (COTTerminalWindowController *)makeTerminalWindowControllerForTab {
+  COTTerminalWindowController *controller =
+    [[[COTTerminalWindowController alloc] initWithConfiguration:[_config configuration] owner:self] autorelease];
+  [_windows addObject:controller];
+  return controller;
+}
+
 // Preferences: the Trellis window where it's built in, else the config file in the system's editor.
 - (IBAction)showPreferences:(id)sender {
   (void)sender;

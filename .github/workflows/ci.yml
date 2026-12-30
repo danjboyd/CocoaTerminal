@@ -61,7 +61,7 @@ jobs:
       # Trellis lays out the app's Preferences window. Pinned to a release tag; built into the GNUstep prefix.
       - name: Trellis
         env:
-          TRELLIS_TAG: v0.13.7
+          TRELLIS_TAG: v0.14.0
         run: |
           set +u; . "$PREFIX/System/Library/Makefiles/GNUstep.sh"
           export CPATH="$PREFIX/include" LIBRARY_PATH="$PREFIX/lib" LD_LIBRARY_PATH="$PREFIX/lib:$LD_LIBRARY_PATH"

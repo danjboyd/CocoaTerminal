@@ -63,3 +63,23 @@ Ctrl+Tab and Ctrl+PgUp/PgDn reach the view's keyDown today: check what they send
 1. Close Window vs Close Tab on Ctrl+Shift+W.
 2. Alt+digit for tab switching, given it's ESC+digit in the shell.
 3. Whether New Window should stay once tabs exist (Alacritty-style users may want windows only: a config switch).
+
+## Tabs drawn by the window theme
+
+Where the window theme provides Apple's window tabbing (Adwaita and WinUI do, through the shared WindowTabbing code),
+each tab is its own window in the system's tab group: `tabbingIdentifier` "CocoaTerminal", `tabbingMode` Automatic, and
+New Tab adds the new window with `-addTabbedWindow:ordered:`. The theme draws the bar in its own style (Adwaita as
+libadwaita's tab bar below the header bar; WinUI in the title bar where the patched libs-back draws the caption), its
+"+" calls `-newWindowForTab:`, and the window's own `-selectNextTab:` / `-selectPreviousTab:` answer Next and Previous
+Tab. New Window stays a separate window (Automatic, not Preferred, so it isn't pulled into the group).
+
+The check is `[NSWindow instancesRespondToSelector:@selector(addTabbedWindow:ordered:)]`, made once per process: a theme
+change needs a relaunch to take effect on tabs. Elsewhere (the GNUstep theme, Cromatica) the app keeps its own strip.
+`COCOATERMINAL_TABS=strip` forces the strip.
+
+The strip takes the window theme's colours, as a GNOME tab bar does, not the terminal's: the bar in
+`windowBackgroundColor`, the selected tab a rounded fill of `controlTextColor` at 10% over it (7% when hovered), labels
+in the system font. Activity marks show only in the strip: window tabbing has no activity mark yet.
+
+Close Tab's action is `closeTab:`, not `performClose:`: NSWindow answers `-performClose:` ahead of its delegate, so from
+the menu it closed the whole window.

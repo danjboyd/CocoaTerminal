@@ -15,15 +15,6 @@
 
 static const CGFloat COTNewTabWidth = 32;
 
-static NSColor *COTDarker(NSColor *color, CGFloat amount) {
-  NSColor *rgb = [color colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
-  if (rgb == nil) return color;
-  CGFloat r = [rgb redComponent], g = [rgb greenComponent], b = [rgb blueComponent];
-  // On a light background "a step darker" means darker; on a dark one, a little lighter reads as a step back too, but
-  // darker still separates the tabs from the selected one, so darken both, towards black.
-  return [NSColor colorWithCalibratedRed:r * (1 - amount) green:g * (1 - amount) blue:b * (1 - amount) alpha:1];
-}
-
 @implementation COTTabStripView {
   NSArray *_items;
   NSColor *_selectedColor;
@@ -34,18 +25,18 @@ static NSColor *COTDarker(NSColor *color, CGFloat amount) {
 
 @synthesize delegate = _delegate;
 
+// About 34-40 pt at the usual text sizes (a GNOME tab bar is 40, Cromatica's command bars 30), and larger with the
+// user's text size.
 + (CGFloat)preferredHeight {
-  NSFont *font = [NSFont menuFontOfSize:0];
+  NSFont *font = [NSFont systemFontOfSize:0];
   CGFloat size = font != nil ? [font pointSize] : 12;
-  return (CGFloat)ceil(size * 2.2 + 4);
+  return (CGFloat)ceil(MAX(30, size * 2.3 + 6));
 }
 
 - (instancetype)initWithFrame:(NSRect)frame {
   self = [super initWithFrame:frame];
   if (self != nil) {
     _items = [[NSArray alloc] init];
-    _selectedColor = [[NSColor blackColor] copy];
-    _textColor = [[NSColor whiteColor] copy];
     _hovered = -1;
   }
   return self;
@@ -85,7 +76,7 @@ static NSColor *COTDarker(NSColor *color, CGFloat amount) {
 
 - (void)setSelectedColor:(NSColor *)color {
   [_selectedColor release];
-  _selectedColor = [(color ?: [NSColor blackColor]) copy];
+  _selectedColor = [color copy];
   [self setNeedsDisplay:YES];
 }
 
@@ -95,7 +86,7 @@ static NSColor *COTDarker(NSColor *color, CGFloat amount) {
 
 - (void)setTextColor:(NSColor *)color {
   [_textColor release];
-  _textColor = [(color ?: [NSColor whiteColor]) copy];
+  _textColor = [color copy];
   [self setNeedsDisplay:YES];
 }
 
@@ -126,25 +117,42 @@ static NSColor *COTDarker(NSColor *color, CGFloat amount) {
   return [item selected] || (NSInteger)index == _hovered;
 }
 
+// `amount` of `top` over `bottom`, in calibrated RGB (the theme's colours may be named or patterned).
+static NSColor *COTBlend(NSColor *bottom, NSColor *top, CGFloat amount) {
+  NSColor *a = [bottom colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
+  NSColor *b = [top colorUsingColorSpaceName:NSCalibratedRGBColorSpace];
+  if (a == nil || b == nil) return bottom;
+  return [a blendedColorWithFraction:amount ofColor:b] ?: bottom;
+}
+
 - (void)drawRect:(NSRect)dirty {
   (void)dirty;
   NSRect bounds = [self bounds];
-  NSColor *back = COTDarker(_selectedColor, 0.35);
-  NSColor *other = COTDarker(_selectedColor, 0.18);
+  // The window theme's colours, as a GNOME tab bar takes the window's colours (not the content's): the bar in the
+  // window background, the selected tab and the hovered one as the text colour laid over it at 10% and 7%. Hosts may
+  // set their own (selectedColor, textColor).
+  NSColor *back = [NSColor windowBackgroundColor];
+  NSColor *textColor = _textColor ?: [NSColor controlTextColor];
+  NSColor *selectedFill = _selectedColor ?: COTBlend(back, textColor, 0.10);
+  NSColor *hoverFill = COTBlend(back, textColor, 0.07);
   [back set];
   NSRectFill(bounds);
-  NSFont *font = [NSFont menuFontOfSize:0] ?: [NSFont systemFontOfSize:12];
+  [COTBlend(back, textColor, 0.15) set];
+  NSRectFill(NSMakeRect(0, 0, NSWidth(bounds), 1));  // the line between the strip and the terminal
+  NSFont *font = [NSFont systemFontOfSize:0] ?: [NSFont menuFontOfSize:0];
   NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
   [style setLineBreakMode:NSLineBreakByTruncatingTail];
   [style setAlignment:NSCenterTextAlignment];
   for (NSUInteger i = 0; i < [_items count]; ++i) {
     COTTabStripItem *item = [_items objectAtIndex:i];
     NSRect tab = [self rectForTabAtIndex:i];
-    [([item selected] ? _selectedColor : other) set];
-    NSRectFill(NSInsetRect(tab, 0.5, 0) );
-    [back set];
-    NSRectFill(NSMakeRect(NSMaxX(tab) - 1, 0, 1, NSHeight(tab)));
-    NSColor *ink = [item selected] ? _textColor : [_textColor colorWithAlphaComponent:0.7];
+    NSRect pill = NSInsetRect(tab, 3, 4);
+    NSColor *fill = [item selected] ? selectedFill : ((NSInteger)i == _hovered ? hoverFill : nil);
+    if (fill != nil) {
+      [fill set];
+      [[NSBezierPath bezierPathWithRoundedRect:pill xRadius:6 yRadius:6] fill];
+    }
+    NSColor *ink = [item selected] ? textColor : [textColor colorWithAlphaComponent:0.7];
     NSDictionary *attributes = [NSDictionary dictionaryWithObjectsAndKeys:font, NSFontAttributeName, ink,
                                              NSForegroundColorAttributeName, style, NSParagraphStyleAttributeName, nil];
     NSRect close = [self closeRectForTabAtIndex:i];
@@ -156,7 +164,7 @@ static NSColor *COTDarker(NSColor *color, CGFloat amount) {
       CGFloat textWidth = MIN([label sizeWithAttributes:attributes].width, NSWidth(text));
       CGFloat dot = 6;
       NSRect dotRect = NSMakeRect(NSMidX(text) - textWidth / 2 - dot - 6, NSMidY(tab) - dot / 2, dot, dot);
-      [[NSColor colorWithCalibratedRed:0.90 green:0.63 blue:0.23 alpha:1] set];
+      [[NSColor selectedControlColor] set];
       [[NSBezierPath bezierPathWithOvalInRect:dotRect] fill];
     }
     [([item label] ?: @"") drawInRect:text withAttributes:attributes];
@@ -173,7 +181,7 @@ static NSColor *COTDarker(NSColor *color, CGFloat amount) {
     }
   }
   NSRect plus = NSInsetRect([self newTabRect], 10, (NSHeight(bounds) - 12) / 2);
-  [[_textColor colorWithAlphaComponent:0.75] set];
+  [[textColor colorWithAlphaComponent:0.75] set];
   NSBezierPath *path = [NSBezierPath bezierPath];
   [path moveToPoint:NSMakePoint(NSMidX(plus), NSMinY(plus))];
   [path lineToPoint:NSMakePoint(NSMidX(plus), NSMaxY(plus))];

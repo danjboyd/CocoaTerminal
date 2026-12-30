@@ -703,8 +703,12 @@ static unsigned long ReportedPid(COTTerminalView *view) {
     Type([first terminalView], @"exit\r");
     BOOL exitClosedTab = WaitFor(10, ^BOOL { return [first tabCount] == 2; });
     BOOL showsC = ReportedPid([first terminalView]) == pidC;
-    [NSApp sendAction:@selector(performClose:) to:first from:nil];
-    BOOL closeTab = WaitFor(5, ^BOOL { return [first tabCount] == 1; });
+    // Its shortcut, through the responder chain as a user's press goes: the window itself must not take it as
+    // Close Window (NSWindow answers -performClose:, ahead of its delegate).
+    [[first window] makeKeyAndOrderFront:nil];
+    Key([first window], @"W", @"w", kMenuModifiers);
+    BOOL closeTab = WaitFor(5, ^BOOL { return [first tabCount] == 1; }) &&
+                    [windows indexOfObjectIdenticalTo:first] != NSNotFound;
     BOOL ended = WaitFor(5, ^BOOL { return (pidB == 0 || !ProcessAlive(pidB)) && (pidC == 0 || !ProcessAlive(pidC)); });
     BOOL backToFirst = [first terminalView] == firstView && ProcessAlive(firstPid) &&
                        [[[first terminalView] session] isRunning] && ![first isTabStripVisible] &&

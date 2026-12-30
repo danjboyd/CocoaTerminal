@@ -213,6 +213,14 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_compile_features(CocoaTerminalMouseGridTests PRIVATE cxx_std_17)
   add_test(NAME CocoaTerminalMouseGridTests COMMAND CocoaTerminalMouseGridTests)
 
+  # Screen state against xterm: saved cursor and alternate screen, erase colour, REP, input edges. No display.
+  add_executable(CocoaTerminalScreenStateTests tests/COTTerminalScreenStateTests.cpp src/COTTerminalGrid.cpp)
+  target_include_directories(CocoaTerminalScreenStateTests PRIVATE src ${VTERM_INCLUDE_DIRS})
+  target_link_directories(CocoaTerminalScreenStateTests PRIVATE ${VTERM_LIBRARY_DIRS})
+  target_link_libraries(CocoaTerminalScreenStateTests PRIVATE ${VTERM_LIBRARIES})
+  target_compile_features(CocoaTerminalScreenStateTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalScreenStateTests COMMAND CocoaTerminalScreenStateTests)
+
   if(WIN32)
     add_executable(CocoaTerminalConPTYTests tests/COTConPTYTests.cpp src/COTConPTY.cpp)
     target_include_directories(CocoaTerminalConPTYTests PRIVATE src)

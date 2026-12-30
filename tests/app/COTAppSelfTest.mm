@@ -685,6 +685,7 @@ static unsigned long ReportedPid(COTTerminalView *view) {
   // the window stays with its first tab, whose shell never stopped, and the strip goes again at one tab.
   {
     BOOL oneTabNoStrip = [first tabCount] == 1 && ![first isTabStripVisible];
+    COTTerminalView *firstView = [first terminalView];  // its pid line may have scrolled off by now: compare the view
     [[first window] makeKeyAndOrderFront:nil];
     [NSApp sendAction:@selector(newTab:) to:first from:nil];
     BOOL byMenu = [first tabCount] == 2;
@@ -702,7 +703,7 @@ static unsigned long ReportedPid(COTTerminalView *view) {
     [NSApp sendAction:@selector(performClose:) to:first from:nil];
     BOOL closeTab = WaitFor(5, ^BOOL { return [first tabCount] == 1; });
     BOOL ended = WaitFor(5, ^BOOL { return (pidB == 0 || !ProcessAlive(pidB)) && (pidC == 0 || !ProcessAlive(pidC)); });
-    BOOL backToFirst = ReportedPid([first terminalView]) == firstPid && ProcessAlive(firstPid) &&
+    BOOL backToFirst = [first terminalView] == firstView && ProcessAlive(firstPid) &&
                        [[[first terminalView] session] isRunning] && ![first isTabStripVisible] &&
                        [windows indexOfObjectIdenticalTo:first] != NSNotFound;
     Case("L13", oneTabNoStrip && byMenu && byKey && pidB && pidC && pidB != pidC && strip && switched && exitClosedTab &&

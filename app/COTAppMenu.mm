@@ -28,8 +28,12 @@ NSMenu *COTAppMainMenu(void) {
   NSMenu *main = [[[NSMenu alloc] initWithTitle:@"CocoaTerminal"] autorelease];
 
   NSMenu *shell = COTSubmenu(main, @"Shell");
+  COTItem(shell, @"New Tab", @selector(newTab:), @"t");
   COTItem(shell, @"New Window", @selector(newWindow:), @"n");
-  COTItem(shell, @"Close Window", @selector(performClose:), @"w");
+  COTItem(shell, @"Close Tab", @selector(performClose:), @"w");
+  COTItem(shell, @"Close Window", @selector(closeWindow:), nil);
+  COTItem(shell, @"Next Tab", @selector(selectNextTab:), @"]");
+  COTItem(shell, @"Previous Tab", @selector(selectPreviousTab:), @"[");
   COTItem(shell, @"Quit", @selector(terminate:), @"q");
 
   NSMenu *edit = COTSubmenu(main, @"Edit");

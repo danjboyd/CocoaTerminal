@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Copyright (C) 2026 Daniel Boyd
 //
-// CocoaTerminal.app's launch test (app/LAUNCH-TEST-PLAN.md, cases L1, L3-L11; L2 and L12 are elsewhere, see below).
+// CocoaTerminal.app's launch test (app/LAUNCH-TEST-PLAN.md, cases L1, L3-L11, L13; L2 and L12 are elsewhere, see below).
 // TEST ONLY: it opens real windows and starts real shells, so it is not registered with ctest and must run only on a
 // host approved for it (a disposable CI runner), never on a shared desktop.
 //
@@ -678,6 +678,39 @@ static unsigned long ReportedPid(COTTerminalView *view) {
     NSString *badLine = [NSString stringWithFormat:@"line %lu:", (unsigned long)(shellLines + 3)];
     Case("L11", unchanged && [error rangeOfString:badLine].location != NSNotFound,
          [NSString stringWithFormat:@"unchanged=%d want %@ error=%@", unchanged, badLine, error]);
+  }
+
+  // L13: tabs (app/TABS-DESIGN.md). New Tab from the menu action, then from its shortcut: three tabs, three shells, the
+  // strip shown. Previous Tab changes the shown tab; "exit" in it closes only that tab; Close Tab closes the shown one;
+  // the window stays with its first tab, whose shell never stopped, and the strip goes again at one tab.
+  {
+    BOOL oneTabNoStrip = [first tabCount] == 1 && ![first isTabStripVisible];
+    [[first window] makeKeyAndOrderFront:nil];
+    [NSApp sendAction:@selector(newTab:) to:first from:nil];
+    BOOL byMenu = [first tabCount] == 2;
+    unsigned long pidB = [self waitForShell:first limit:20];
+    Key([first window], @"T", @"t", kMenuModifiers);
+    BOOL byKey = WaitFor(5, ^BOOL { return [first tabCount] == 3; });
+    unsigned long pidC = [self waitForShell:first limit:20];
+    BOOL strip = [first isTabStripVisible];
+    COTTerminalView *shown = [first terminalView];
+    [NSApp sendAction:@selector(selectPreviousTab:) to:first from:nil];
+    BOOL switched = [first terminalView] != shown && ReportedPid([first terminalView]) == pidB;
+    Type([first terminalView], @"exit\r");
+    BOOL exitClosedTab = WaitFor(10, ^BOOL { return [first tabCount] == 2; });
+    BOOL showsC = ReportedPid([first terminalView]) == pidC;
+    [NSApp sendAction:@selector(performClose:) to:first from:nil];
+    BOOL closeTab = WaitFor(5, ^BOOL { return [first tabCount] == 1; });
+    BOOL ended = WaitFor(5, ^BOOL { return (pidB == 0 || !ProcessAlive(pidB)) && (pidC == 0 || !ProcessAlive(pidC)); });
+    BOOL backToFirst = ReportedPid([first terminalView]) == firstPid && ProcessAlive(firstPid) &&
+                       [[[first terminalView] session] isRunning] && ![first isTabStripVisible] &&
+                       [windows indexOfObjectIdenticalTo:first] != NSNotFound;
+    Case("L13", oneTabNoStrip && byMenu && byKey && pidB && pidC && pidB != pidC && strip && switched && exitClosedTab &&
+                    showsC && closeTab && ended && backToFirst,
+         [NSString stringWithFormat:@"one-tab-no-strip=%d menu=%d key=%d pids %lu %lu strip=%d switched=%d exit-closed-tab=%d "
+                                    @"shows-right-neighbour=%d close-tab=%d shells-ended=%d back-to-first=%d",
+                                    oneTabNoStrip, byMenu, byKey, pidB, pidC, strip, switched, exitClosedTab, showsC,
+                                    closeTab, ended, backToFirst]);
   }
 
   // L4: close one window from the menu action and one with its shortcut: their shells end within 5 s, the rest stay.

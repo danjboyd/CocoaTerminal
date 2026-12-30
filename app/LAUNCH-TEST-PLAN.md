@@ -44,6 +44,7 @@ with `PATH` pointing at the toolchain), so it needs no bundling.
 | L10 | Save the config with a new font size and colour | open windows change within 2 s; a new window uses it |
 | L11 | Save it with a broken line | nothing changes; stderr says it was refused |
 | L12 | Data trimmed to the "needed" list in PACKAGING-RIGHTS.md | L1-L9 still pass (shows which optional data really is optional) |
+| L13 | Tabs: New Tab (menu, then shortcut), Previous Tab, `exit` in a tab, Close Tab | three tabs with three shells and the strip shown; switching changes the shown tab; `exit` closes only its tab; Close Tab closes the shown one; the window is left with its first tab, its shell never stopped, the strip hidden again |
 
 Evidence per case: the app's stderr, the job's process list before and after, and a screenshot from the private
 display or session only (never the shared one).

@@ -1,4 +1,4 @@
-# CocoaTerminal.app v1.1: tabs (design note; nothing built)
+# CocoaTerminal.app v1.1: tabs
 
 ## What a tab is
 
@@ -51,7 +51,14 @@ Ctrl+Tab and Ctrl+PgUp/PgDn reach the view's keyDown today: check what they send
 - Session lifetime per tab: closing a tab ends exactly its session (observer sessions, as the selection tests use).
 - GUI (needs an approved host): the strip shows at two tabs and hides at one; focus follows the selected tab.
 
-## Open questions
+## Choices made (were open questions)
+
+- Ctrl+Shift+W closes the tab, and the window with its last tab; Close Window has no shortcut for now.
+- Alt+digit stays with the shell (it's ESC+digit there); tabs switch with Next/Previous Tab, Ctrl+Shift+] and [
+  (Cmd+Shift+] and [ on the Mac). Ctrl+Tab and Ctrl+PgUp/PgDn are left to the program for now.
+- New Window stays.
+
+## Earlier open questions
 
 1. Close Window vs Close Tab on Ctrl+Shift+W.
 2. Alt+digit for tab switching, given it's ESC+digit in the shell.

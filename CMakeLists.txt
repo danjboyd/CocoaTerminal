@@ -195,7 +195,8 @@ endif()
 
 if(COCOATERMINAL_BUILD_APP)
   # The config loader is the demo's, shared.
-  add_library(CocoaTerminalAppCore STATIC app/COTAppConfigStore.mm app/COTAppMenu.mm demo/COTConfigLoader.mm)
+  add_library(CocoaTerminalAppCore STATIC app/COTAppConfigStore.mm app/COTAppMenu.mm app/COTTabModel.cpp app/COTTabStripView.mm
+            demo/COTConfigLoader.mm)
   set_target_properties(CocoaTerminalAppCore PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_include_directories(CocoaTerminalAppCore PUBLIC app demo)
   target_link_libraries(CocoaTerminalAppCore PUBLIC CocoaTerminal::CocoaTerminal)

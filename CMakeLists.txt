@@ -193,6 +193,13 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_link_libraries(CocoaTerminalCoreTests PRIVATE ${VTERM_LIBRARIES})
   target_compile_features(CocoaTerminalCoreTests PRIVATE cxx_std_17)
   add_test(NAME CocoaTerminalCoreTests COMMAND CocoaTerminalCoreTests)
+  # Cursor shape across resets, grid against libvterm (DECRQSS).
+  add_executable(CocoaTerminalCursorShapeTests tests/COTTerminalCursorShapeTests.cpp src/COTTerminalGrid.cpp)
+  target_include_directories(CocoaTerminalCursorShapeTests PRIVATE src ${VTERM_INCLUDE_DIRS})
+  target_link_directories(CocoaTerminalCursorShapeTests PRIVATE ${VTERM_LIBRARY_DIRS})
+  target_link_libraries(CocoaTerminalCursorShapeTests PRIVATE ${VTERM_LIBRARIES})
+  target_compile_features(CocoaTerminalCursorShapeTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalCursorShapeTests COMMAND CocoaTerminalCursorShapeTests)
 
   if(WIN32)
     add_executable(CocoaTerminalConPTYTests tests/COTConPTYTests.cpp src/COTConPTY.cpp)

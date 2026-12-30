@@ -3,14 +3,30 @@
 
 #import "COTAppMenu.h"
 
+#if !defined(__APPLE__) && !defined(_WIN32)
+static NSString *COTShiftedKey(NSString *key) {
+  static NSDictionary *punctuation = nil;
+  if (punctuation == nil) {
+    punctuation = [[NSDictionary alloc] initWithObjectsAndKeys:@"<", @",", @">", @".", @"{", @"[", @"}", @"]", @"+",
+                                                               @"=", @"_", @"-", @"?", @"/", nil];
+  }
+  return [punctuation objectForKey:key] ?: [key uppercaseString];
+}
+#endif
+
 static NSMenuItem *COTItem(NSMenu *menu, NSString *title, SEL action, NSString *key) {
   NSMenuItem *item = (NSMenuItem *)[menu addItemWithTitle:title action:action keyEquivalent:@""];
   if ([key length] > 0) {
 #if defined(__APPLE__)
     [item setKeyEquivalent:key];
     [item setKeyEquivalentModifierMask:NSEventModifierFlagCommand];
-#else
+#elif defined(_WIN32)
     [item setKeyEquivalent:key];
+    [item setKeyEquivalentModifierMask:NSEventModifierFlagCommand | NSEventModifierFlagShift];
+#else
+    // X11: with Shift held GNUstep compares the menu's key with the shifted character ("T", or "<" for ","), so the
+    // item carries that character (a US layout's shifted punctuation).
+    [item setKeyEquivalent:COTShiftedKey(key)];
     [item setKeyEquivalentModifierMask:NSEventModifierFlagCommand | NSEventModifierFlagShift];
 #endif
   }

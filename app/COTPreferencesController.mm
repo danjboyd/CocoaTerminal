@@ -108,12 +108,21 @@ static NSArray *COTInstalledThemes(void) {
     fprintf(stderr, "CocoaTerminal: Preferences didn't load: %s\n", [[error localizedDescription] UTF8String]);
     return NO;
   }
-  _window = [[NSWindow alloc] initWithContentRect:NSMakeRect(200, 200, 620, 520)
+  // A panel, kept out of window tab groups: themes put an in-window menu row and a tab bar on document windows (WinUI
+  // covered the top of the form with them), and Preferences is neither.
+  _window = [[NSPanel alloc] initWithContentRect:NSMakeRect(200, 200, 620, 520)
                                         styleMask:(NSTitledWindowMask | NSClosableWindowMask | NSResizableWindowMask)
                                           backing:NSBackingStoreBuffered
                                             defer:NO];
   [_window setReleasedWhenClosed:NO];
+  [(NSPanel *)_window setFloatingPanel:NO];
+  [(NSPanel *)_window setHidesOnDeactivate:NO];
   [_window setTitle:@"Preferences"];
+  SEL tabbingMode = NSSelectorFromString(@"setTabbingMode:");
+  if ([_window respondsToSelector:tabbingMode]) {
+    typedef void (*SetMode)(id, SEL, NSInteger);
+    ((SetMode)[_window methodForSelector:tabbingMode])(_window, tabbingMode, 2);  // NSWindowTabbingModeDisallowed
+  }
   [_window setContentView:box];
   // Sized to its layout, not a fixed height: themes differ in control heights and in what they put in the content
   // area (WinUI's in-window menu row cut off the footer at a fixed 520).

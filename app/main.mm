@@ -47,12 +47,29 @@ static void COTApplyGNUstepSettings(void) {
   }
 }
 
+#if !defined(__APPLE__) && !defined(_WIN32)
+// GNUstep's X11 back end makes left Alt the Command key unless told otherwise, so Ctrl+Shift+T and the other shortcuts
+// never reached the menu. Both Ctrl keys become Command here; the terminal view sends Command+letter as the control
+// byte Ctrl+letter, so Ctrl+C still interrupts. The Control modifier moves to a key keyboards rarely have, so it
+// doesn't claim Ctrl too, and Alt stays Alt (Meta in the shell). Registered defaults are the lowest priority: a user's
+// own GSFirstCommandKey (or a -GSFirstCommandKey argument) still wins.
+static void COTRegisterX11ModifierKeys(void) {
+  NSDictionary *keys = [NSDictionary dictionaryWithObjectsAndKeys:@"Control_L", @"GSFirstCommandKey", @"Control_R",
+                                                                  @"GSSecondCommandKey", @"Hyper_L", @"GSFirstControlKey",
+                                                                  @"Hyper_R", @"GSSecondControlKey", nil];
+  [[NSUserDefaults standardUserDefaults] registerDefaults:keys];
+}
+#endif
+
 int main(int argc, const char *argv[]) {
   (void)argc;
   (void)argv;
   NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 #if !defined(__APPLE__)
   COTApplyGNUstepSettings();
+#endif
+#if !defined(__APPLE__) && !defined(_WIN32)
+  COTRegisterX11ModifierKeys();
 #endif
   NSApplication *app = [NSApplication sharedApplication];
   COTAppDelegate *delegate = [[COTAppDelegate alloc] init];

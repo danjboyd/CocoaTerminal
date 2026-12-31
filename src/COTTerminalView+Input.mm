@@ -472,8 +472,8 @@ static BOOL COTMenuMaySeeKey(NSEvent *event) {
   int column = MAX(1, MIN((int)[_session columns], (int)((point.x - insets.left) / cellWidth) + 1));
   int row = MAX(1, MIN((int)[_session rows], (int)((NSMaxY([self bounds]) - insets.top - point.y) / lineHeight) + 1));
   NSString *report = [NSString stringWithFormat:@"\033[<%d;%d;%d%c", button, column, row, pressed ? 'M' : 'm'];
-  NSData *data = [report dataUsingEncoding:NSUTF8StringEncoding];
-  [_session sendInput:data];
+  // A report, not typing: it leaves a scrolled-up view where it is, as xterm does.
+  (void)[_session trySendInput:[report dataUsingEncoding:NSUTF8StringEncoding]];
 }
 
 - (BOOL)sendTerminalControlBytesForEvent:(NSEvent *)event debug:(BOOL)debugKeys {

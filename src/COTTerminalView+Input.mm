@@ -382,7 +382,17 @@ static BOOL COTMenuMaySeeKey(NSEvent *event) {
     [self sendMouseReportForEvent:event button:0 pressed:YES];
     return;
   }
+  // The rows under the mouse are those of the snapshot last drawn; a newer one can already have other text on them.
+  // Nothing drawn yet: no selection starts (it couldn't be checked against what the user saw).
+  if (_drawnSnapshot == nil) {
+    _selectingLocally = NO;
+    if (hadSelection) {
+      [self setNeedsDisplay:YES];
+    }
+    return;
+  }
   _selectingLocally = YES;
+  [self beginSelectionOnSnapshot:_drawnSnapshot];
   NSInteger row = 0;
   NSInteger column = 0;
   [self cellCoordinatesForEvent:event row:&row column:&column];
@@ -395,6 +405,12 @@ static BOOL COTMenuMaySeeKey(NSEvent *event) {
 
 - (void)mouseDragged:(NSEvent *)event {
   if (_selectingLocally) {
+    // Output that moved the selected text since the drag began ends the drag and drops the selection, rather than
+    // extending it over the text that's there now.
+    if (![self selectionMatchesSnapshot:_drawnSnapshot]) {
+      [self clearSelection];
+      return;
+    }
     NSInteger row = 0;
     NSInteger column = 0;
     [self cellCoordinatesForEvent:event row:&row column:&column];
@@ -402,6 +418,7 @@ static BOOL COTMenuMaySeeKey(NSEvent *event) {
     _selectionCurrentColumn = column;
     _hasSelection = (_selectionAnchorRow != _selectionCurrentRow ||
                      _selectionAnchorColumn != _selectionCurrentColumn);
+    _selectionMoveCeiling = _drawnSnapshot->moveCount;  // the rows now covered are as the user sees them
     [self setNeedsDisplay:YES];
     return;
   }

@@ -250,6 +250,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   [_session setDelegate:nil];
   [_session release];
   [_pendingDirtyRows release];
+  [_drawnSnapshot release];
   [_textAttributes release];
   for (int i = 0; i < 4; ++i) {
     [_styledFonts[i] release];
@@ -409,6 +410,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   if (snapshot == nil) {
     return;
   }
+  [self noteDrawnSnapshot:snapshot];
   const std::vector<std::vector<cot::TerminalCell>> &rows = snapshot->cells;
 
   NSEdgeInsets insets = [theme contentInsets];
@@ -419,7 +421,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   CGFloat firstBaselineY = y;
 
   NSInteger selStartRow = 0, selStartCol = 0, selEndRow = 0, selEndCol = 0;
-  BOOL drawSelection = _hasSelection;
+  BOOL drawSelection = _hasSelection && [self selectionMatchesSnapshot:snapshot];  // not over text that moved there
   if (drawSelection) {
     [self normalizedSelectionStartRow:&selStartRow startColumn:&selStartCol endRow:&selEndRow endColumn:&selEndCol];
   }
@@ -1038,6 +1040,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
     [self scheduleScreenUpdate];
     return;
   }
+  [self validateSelectionWithSnapshot:snapshot];  // drops a selection whose text has moved off its rows
   if (snapshot->fullRedraw || snapshot->dirtyRows.empty()) {
     _pendingFullRedraw = YES;
   } else {

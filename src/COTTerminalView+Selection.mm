@@ -258,13 +258,55 @@ void COTTerminalViewSelectionPart(void) {}
     top = scrollback - offset;
   }
   NSInteger row = (NSInteger)line - top;
+  [self selectFromRow:row column:(NSInteger)column toRow:row column:(NSInteger)(column + MAX(width, (NSUInteger)1))
+           onSnapshot:[_session currentSnapshot]];
+}
+
+- (void)beginSelectionOnSnapshot:(COTTerminalSnapshot *)snapshot {
+  _selectionTopLineId = snapshot != nil ? snapshot->topLineId : 0;
+  _selectionScreenGeneration = snapshot != nil ? snapshot->screenGeneration : 0;
+  _selectionMoveCeiling = snapshot != nil ? snapshot->moveCount : 0;
+}
+
+- (void)noteDrawnSnapshot:(COTTerminalSnapshot *)snapshot {
+  if (snapshot == _drawnSnapshot) return;
+  [_drawnSnapshot release];
+  _drawnSnapshot = [snapshot retain];
+}
+
+- (void)selectFromRow:(NSInteger)startRow column:(NSInteger)startColumn toRow:(NSInteger)endRow column:(NSInteger)endColumn
+           onSnapshot:(COTTerminalSnapshot *)snapshot {
+  [self beginSelectionOnSnapshot:snapshot];
   _selectingLocally = NO;
-  _selectionAnchorRow = row;
-  _selectionAnchorColumn = (NSInteger)column;
-  _selectionCurrentRow = row;
-  _selectionCurrentColumn = (NSInteger)(column + MAX(width, (NSUInteger)1));
+  _selectionAnchorRow = startRow;
+  _selectionAnchorColumn = startColumn;
+  _selectionCurrentRow = endRow;
+  _selectionCurrentColumn = endColumn;
   _hasSelection = YES;
   [self setNeedsDisplay:YES];
+}
+
+// The same line at the top and the same screen generation, and no selected row with text moved onto it since.
+- (BOOL)selectionMatchesSnapshot:(COTTerminalSnapshot *)snapshot {
+  if (snapshot == nil || snapshot->topLineId != _selectionTopLineId ||
+      snapshot->screenGeneration != _selectionScreenGeneration) {
+    return NO;
+  }
+  NSInteger startRow, endRow;
+  [self normalizedSelectionStartRow:&startRow startColumn:NULL endRow:&endRow endColumn:NULL];
+  const std::vector<std::uint64_t> &stamps = snapshot->moveStamps;
+  for (NSInteger row = MAX(startRow, (NSInteger)0); row <= endRow && row < (NSInteger)stamps.size(); ++row) {
+    if (stamps[(std::size_t)row] > _selectionMoveCeiling) return NO;
+  }
+  return YES;
+}
+
+// YES if there's a selection and it's still over the text it was made on; otherwise any selection is dropped.
+- (BOOL)validateSelectionWithSnapshot:(COTTerminalSnapshot *)snapshot {
+  if (!_hasSelection && !_selectingLocally) return NO;
+  if ([self selectionMatchesSnapshot:snapshot]) return _hasSelection;
+  [self clearSelection];
+  return NO;
 }
 
 #pragma mark - Find bar
@@ -383,7 +425,7 @@ void COTTerminalViewSelectionPart(void) {}
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
   SEL action = [item action];
   if (sel_isEqual(action, @selector(copy:))) {
-    return [_session allowsLocalCopy] && _hasSelection;
+    return [_session allowsLocalCopy] && [self validateSelectionWithSnapshot:[_session currentSnapshot]];
   }
   if (sel_isEqual(action, @selector(paste:))) return [_session allowsInput];
   if (sel_isEqual(action, @selector(selectAll:))) {
@@ -393,12 +435,10 @@ void COTTerminalViewSelectionPart(void) {}
 }
 
 - (void)selectAll {
-  _selectionAnchorRow = 0;
-  _selectionAnchorColumn = 0;
-  _selectionCurrentRow = (NSInteger)[_session rows] - 1;
-  _selectionCurrentColumn = (NSInteger)[_session columns];
-  _hasSelection = YES;
-  [self setNeedsDisplay:YES];
+  COTTerminalSnapshot *snapshot = [_session currentSnapshot];
+  NSInteger rows = snapshot != nil ? (NSInteger)snapshot->rows : (NSInteger)[_session rows];
+  NSInteger columns = snapshot != nil ? (NSInteger)snapshot->columns : (NSInteger)[_session columns];
+  [self selectFromRow:0 column:0 toRow:rows - 1 column:columns onSnapshot:snapshot];
 }
 
 - (void)normalizedSelectionStartRow:(NSInteger *)startRow
@@ -423,28 +463,34 @@ void COTTerminalViewSelectionPart(void) {}
   }
 }
 
+// Read from one snapshot, the one checked: a second read could already show other text on the selected rows.
 - (NSString *)selectedText {
-  if (!_hasSelection) {
+  COTTerminalSnapshot *snapshot = [_session currentSnapshot];
+  if (![self validateSelectionWithSnapshot:snapshot]) {
     return @"";
   }
   NSInteger startRow, startColumn, endRow, endColumn;
   [self normalizedSelectionStartRow:&startRow startColumn:&startColumn endRow:&endRow endColumn:&endColumn];
-  NSArray *rows = [_session styledVisibleRows];
+  const std::vector<std::vector<cot::TerminalCell>> &rows = snapshot->cells;
   NSMutableString *result = [NSMutableString string];
-  for (NSInteger row = startRow; row <= endRow && row < (NSInteger)[rows count]; ++row) {
-    NSArray *cells = [rows objectAtIndex:(NSUInteger)row];
+  for (NSInteger row = MAX(startRow, (NSInteger)0); row <= endRow && row < (NSInteger)rows.size(); ++row) {
+    const std::vector<cot::TerminalCell> &cells = rows[(std::size_t)row];
+    NSInteger cellCount = 0;  // as the cells were counted before: the second halves of wide characters left out
+    for (const cot::TerminalCell &cell : cells) {
+      if (!cell.continuation) ++cellCount;
+    }
     NSInteger firstCol = (row == startRow) ? startColumn : 0;
-    NSInteger lastCol = (row == endRow) ? endColumn : (NSInteger)[cells count];
+    NSInteger lastCol = (row == endRow) ? endColumn : cellCount;
     NSMutableString *line = [NSMutableString string];
     NSInteger column = 0;
-    for (NSDictionary *cell in cells) {
-      NSInteger width = [[cell objectForKey:@"width"] integerValue];
+    for (const cot::TerminalCell &cell : cells) {
+      if (cell.continuation) continue;
+      NSInteger width = cell.width;
       if (width < 1) width = 1;
       if (column >= firstCol && column < lastCol) {
-        NSString *text = [cell objectForKey:@"text"];
-        if (text != nil) {
-          [line appendString:text];
-        }
+        NSString *text = [[[NSString alloc] initWithBytes:cell.text.data() length:cell.text.size()
+                                                 encoding:NSUTF8StringEncoding] autorelease];
+        [line appendString:text != nil ? text : @" "];
       }
       column += width;
       if (column >= lastCol) break;

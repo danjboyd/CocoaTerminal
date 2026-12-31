@@ -6,6 +6,7 @@
 #include <vterm.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 
@@ -54,9 +55,9 @@ struct GridTrampolines {
   static int damage(VTermRect rect, void* user) {
     return static_cast<TerminalGrid*>(user)->onDamage(rect.start_row, rect.end_row);
   }
-  static int moverect(VTermRect /*dest*/, VTermRect /*src*/, void* user) {
-    static_cast<TerminalGrid*>(user)->markAllDirty();
-    return 1;
+  static int moverect(VTermRect dest, VTermRect src, void* user) {
+    return static_cast<TerminalGrid*>(user)->onMoveRect(dest.start_row, dest.end_row, dest.start_col, dest.end_col,
+                                                        src.start_row, src.end_row, src.start_col);
   }
   static int movecursor(VTermPos pos, VTermPos oldpos, int visible, void* user) {
     TerminalGrid* grid = static_cast<TerminalGrid*>(user);
@@ -226,6 +227,7 @@ void TerminalGrid::resize(std::size_t columns, std::size_t rows) {
   if (newCols == columns_ && newRows == rows_) {
     return;
   }
+  ++screenGeneration_;
   if (!usingAlternateScreen_) {
     rewrap(captureMainScreen(), newCols, newRows);
     return;
@@ -817,7 +819,10 @@ std::string FaintRewriter::rewrite(const char* bytes, std::size_t length) {
         out += pending_;
         out += static_cast<char>(c);
       }
-      if (c == 'c' && pending_.empty()) sideMargins = false;
+      if (c == 'c' && pending_.empty()) {
+        sideMargins = false;
+        ++resets;
+      }
       repeatable_ = 0;
       state_ = State::Ground;
     }
@@ -1555,8 +1560,14 @@ int TerminalGrid::onSetTermProp(int propRaw, const void* valPtr) {
   case VTERM_PROP_CURSORBLINK:
     cursorBlinks_ = val->boolean != 0;
     break;
-  case VTERM_PROP_ALTSCREEN:
+  case VTERM_PROP_ALTSCREEN: {
+    const bool wasAlternate = usingAlternateScreen_;
     usingAlternateScreen_ = val->boolean != 0;
+    // A switch puts other text on the rows. So does any set: libvterm erases the alternate screen every time it's
+    // set, even while it's showing. A reset while the main screen shows changes nothing there.
+    if (usingAlternateScreen_ != wasAlternate || usingAlternateScreen_) {
+      ++screenGeneration_;
+    }
     // Links written on the alternate screen go with it.
     links_.erase(std::remove_if(links_.begin(), links_.end(), [](const Hyperlink& link) { return link.alternate; }),
                  links_.end());
@@ -1566,6 +1577,7 @@ int TerminalGrid::onSetTermProp(int propRaw, const void* valPtr) {
     }
     markAllDirty();
     break;
+  }
   case VTERM_PROP_TITLE:
   case VTERM_PROP_ICONNAME:
     if (val->string.initial) {
@@ -1618,10 +1630,52 @@ int TerminalGrid::onResize(int rows, int cols) {
   return 1;
 }
 
+// libvterm moves text one rectangle at a time. A scroll of the whole width from the top row of the main screen first
+// pushes the lines it scrolls off into the scrollback (onScrollbackPush), and then its move: there the line ids move
+// with the text (topLineId changes), so the rows' stamps just move up with their lines. Any other move leaves the line
+// ids where they were with other text on those rows: the rows it touched, source and destination, get a new stamp.
+int TerminalGrid::onMoveRect(int destStartRow, int destEndRow, int destStartCol, int destEndCol, int srcStartRow,
+                             int srcEndRow, int srcStartCol) {
+  markAllDirty();
+  const std::size_t pushed = scrollbackPushesBeforeMove_;
+  scrollbackPushesBeforeMove_ = 0;
+  if (rowMoveStamps_.size() != rows_) {
+    rowMoveStamps_.assign(rows_, 0);
+  }
+  const bool intoScrollback = pushed > 0 && !usingAlternateScreen_ && destStartRow == 0 && destStartCol == 0 &&
+                              srcStartCol == 0 && destEndCol >= static_cast<int>(columns_) &&
+                              srcStartRow == destStartRow + static_cast<int>(pushed);
+  if (intoScrollback) {
+    const std::size_t shift = std::min(pushed, rowMoveStamps_.size());
+    rowMoveStamps_.erase(rowMoveStamps_.begin(), rowMoveStamps_.begin() + static_cast<std::ptrdiff_t>(shift));
+    rowMoveStamps_.insert(rowMoveStamps_.end(), shift, 0);  // new lines at the bottom: new line ids
+    return 1;
+  }
+  const int first = std::max(0, std::min(destStartRow, srcStartRow));
+  const int last = std::min(static_cast<int>(rows_), std::max(destEndRow, srcEndRow));
+  ++moveCount_;
+  for (int row = first; row < last; ++row) {
+    rowMoveStamps_[static_cast<std::size_t>(row)] = moveCount_;
+  }
+  return 1;
+}
+
+std::vector<std::uint64_t> TerminalGrid::viewportMoveStamps() const {
+  // As viewportCells() lays the view out: up to viewportOffset_ scrollback lines first, then the screen's rows.
+  std::vector<std::uint64_t> stamps(rows_, 0);
+  const std::size_t fromScrollback = std::min({viewportOffset_, scrollback_.size(), rows_});
+  for (std::size_t row = fromScrollback; row < rows_; ++row) {
+    const std::size_t screenRow = row - fromScrollback;
+    if (screenRow < rowMoveStamps_.size()) stamps[row] = rowMoveStamps_[screenRow];
+  }
+  return stamps;
+}
+
 int TerminalGrid::onScrollbackPush(int cols, const void* cellsPtr) {
   if (rebuilding_) {
     return 1;
   }
+  ++scrollbackPushesBeforeMove_;
   const VTermScreenCell* cells = static_cast<const VTermScreenCell*>(cellsPtr);
   std::vector<TerminalCell> line;
   line.reserve(static_cast<std::size_t>(cols));

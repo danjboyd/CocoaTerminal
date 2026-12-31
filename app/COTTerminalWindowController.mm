@@ -48,7 +48,8 @@ static BOOL COTAddTabbedWindow(NSWindow *window, NSWindow *added) {
   SEL add = NSSelectorFromString(@"addTabbedWindow:ordered:");
   if (![window respondsToSelector:add]) return NO;
   typedef void (*AddTab)(id, SEL, NSWindow *, NSInteger);
-  ((AddTab)[window methodForSelector:add])(window, add, added, 1);  // NSWindowAbove
+  // The constant, not Apple's value 1: GNUstep's NSWindowOrderingMode starts at NSWindowAbove = 0, so 1 is Below.
+  ((AddTab)[window methodForSelector:add])(window, add, added, NSWindowAbove);
   return YES;
 }
 

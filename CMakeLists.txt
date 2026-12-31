@@ -194,6 +194,12 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_compile_features(CocoaTerminalCoreTests PRIVATE cxx_std_17)
   add_test(NAME CocoaTerminalCoreTests COMMAND CocoaTerminalCoreTests)
   # Cursor shape across resets, grid against libvterm (DECRQSS).
+  # Function keys as xterm sends them, with modifiers. No display.
+  add_executable(CocoaTerminalKeyEncodingTests tests/COTKeyEncodingTests.cpp)
+  target_include_directories(CocoaTerminalKeyEncodingTests PRIVATE src)
+  target_compile_features(CocoaTerminalKeyEncodingTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalKeyEncodingTests COMMAND CocoaTerminalKeyEncodingTests)
+
   add_executable(CocoaTerminalCursorShapeTests tests/COTTerminalCursorShapeTests.cpp src/COTTerminalGrid.cpp)
   target_include_directories(CocoaTerminalCursorShapeTests PRIVATE src ${VTERM_INCLUDE_DIRS})
   target_link_directories(CocoaTerminalCursorShapeTests PRIVATE ${VTERM_LIBRARY_DIRS})

@@ -5,6 +5,7 @@
 // mouse reporting and local selection by mouse, and where the input method puts its composition window.
 
 #import "COTTerminalViewInternal.h"
+#include "COTKeyEncoding.h"
 
 #if defined(_WIN32)
 #include <imm.h>  // placing the input method's composition window
@@ -12,45 +13,22 @@
 
 void COTTerminalViewInputPart(void) {}
 
-static NSString *COTSequenceForFunctionKey(unichar key) {
-  switch (key) {
-  case NSUpArrowFunctionKey:
-    return @"\033[A";
-  case NSDownArrowFunctionKey:
-    return @"\033[B";
-  case NSRightArrowFunctionKey:
-    return @"\033[C";
-  case NSLeftArrowFunctionKey:
-    return @"\033[D";
-  case NSHomeFunctionKey:
-    return @"\033[H";
-  case NSEndFunctionKey:
-    return @"\033[F";
-  case NSPageUpFunctionKey:
-    return @"\033[5~";
-  case NSPageDownFunctionKey:
-    return @"\033[6~";
-  case NSInsertFunctionKey:
-    return @"\033[2~";
-  case NSDeleteFunctionKey:
-  case NSDeleteCharFunctionKey:
-    return @"\033[3~";
-  // xterm's function keys (what TERM=xterm-256color promises).
-  case NSF1FunctionKey: return @"\033OP";
-  case NSF2FunctionKey: return @"\033OQ";
-  case NSF3FunctionKey: return @"\033OR";
-  case NSF4FunctionKey: return @"\033OS";
-  case NSF5FunctionKey: return @"\033[15~";
-  case NSF6FunctionKey: return @"\033[17~";
-  case NSF7FunctionKey: return @"\033[18~";
-  case NSF8FunctionKey: return @"\033[19~";
-  case NSF9FunctionKey: return @"\033[20~";
-  case NSF10FunctionKey: return @"\033[21~";
-  case NSF11FunctionKey: return @"\033[23~";
-  case NSF12FunctionKey: return @"\033[24~";
-  default:
-    return nil;
-  }
+// The function key's bytes (COTKeyEncoding.h), with the event's Shift, Alt and Ctrl as xterm's modifier parameter.
+// Off Apple, GNUstep commonly reports the physical Ctrl key as Command, so Command counts as Ctrl there.
+static_assert(NSUpArrowFunctionKey == 0xF700 && NSLeftArrowFunctionKey == 0xF702 && NSF1FunctionKey == 0xF704 &&
+                  NSF10FunctionKey == 0xF70D && NSHomeFunctionKey == 0xF729 && NSPageUpFunctionKey == 0xF72C &&
+                  NSDeleteCharFunctionKey == 0xF73E && NSMenuFunctionKey == 0xF735,
+              "COTKeyEncoding.h uses AppKit's function-key characters by value");
+static NSString *COTSequenceForFunctionKey(unichar key, NSUInteger flags) {
+  unsigned modifiers = 0;
+  if (flags & NSEventModifierFlagShift) modifiers |= cot::KeyShift;
+  if (flags & NSEventModifierFlagOption) modifiers |= cot::KeyAlt;
+  if (flags & NSEventModifierFlagControl) modifiers |= cot::KeyControl;
+#if !defined(__APPLE__)
+  if (flags & NSEventModifierFlagCommand) modifiers |= cot::KeyControl;
+#endif
+  std::string bytes = cot::FunctionKeySequence(key, modifiers);
+  return bytes.empty() ? nil : [NSString stringWithUTF8String:bytes.c_str()];
 }
 
 // Text typed with AltGr: Windows reports AltGr as Ctrl+Alt, so a European layout's @, €, { or ä arrives with both,
@@ -297,10 +275,10 @@ static BOOL COTMenuMaySeeKey(NSEvent *event) {
   NSString *baseCharacters = [event charactersIgnoringModifiers];
   NSString *sequence = nil;
   if ([baseCharacters length] > 0) {
-    sequence = COTSequenceForFunctionKey([baseCharacters characterAtIndex:0]);
+    sequence = COTSequenceForFunctionKey([baseCharacters characterAtIndex:0], [event modifierFlags]);
   }
   if (sequence == nil && [characters length] > 0) {
-    sequence = COTSequenceForFunctionKey([characters characterAtIndex:0]);
+    sequence = COTSequenceForFunctionKey([characters characterAtIndex:0], [event modifierFlags]);
   }
   if (sequence == nil && COTIsBackTab(event)) {
     sequence = @"\033[Z";

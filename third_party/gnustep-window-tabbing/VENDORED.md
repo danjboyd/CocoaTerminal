@@ -1,7 +1,7 @@
 # gnustep-window-tabbing (vendored)
 
 Apple's NSWindow tabbing API for GNUstep: `-addTabbedWindow:ordered:`, NSWindowTabGroup, the tab bar and GSTheme's
-default tab drawing. From https://github.com/danjboyd/gnustep-window-tabbing at commit 800adc6, unchanged:
+default tab drawing. From https://github.com/danjboyd/gnustep-window-tabbing at tag v0.1.0 (commit cd51040), unchanged:
 `Source/`, `Headers/` and `LICENSE` (LGPL-2.1-or-later).
 
 CocoaTerminal compiles it into the app (not the library) off Apple and calls `GSWindowTabbingInstall()` right after

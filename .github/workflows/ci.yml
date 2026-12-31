@@ -132,7 +132,6 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: msys2/setup-msys2@v2
-        id: msys2
         with:
           msystem: CLANG64
           update: true
@@ -161,33 +160,31 @@ jobs:
       # CocoaTerminal.app's launch test (app/LAUNCH-TEST-PLAN.md, L1 and L3-L11): real windows and shells on this
       # throwaway runner, one attempt, every case timed; it lists and ends any process it started that outlives it.
       # It runs whenever the app built, also after a ctest failure: one flaky unit test shouldn't hide the app's result.
-      # The launch test's pasteboard server, started here and owned by this job: if the test's first pasteboard use
-      # started gpbs itself, gpbs (and the console host Windows gives it) would join the test's job object and outlive
-      # it. Refuses to start if any gpbs is already running, so every gpbs below is this one. Its pid and creation
-      # time are kept, and only a process matching both is stopped afterwards.
-      - name: Pasteboard server for the launch test
-        id: gpbs
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        shell: pwsh
-        run: |
-          if (Get-Process -Name gpbs -ErrorAction SilentlyContinue) { throw "a gpbs is already running: the launch test needs its own" }
-          $bin = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'clang64\bin'
-          $env:PATH = "$bin;$env:PATH"
-          $p = Start-Process (Join-Path $bin 'gpbs.exe') -ArgumentList '--no-fork' -NoNewWindow -PassThru `
-            -RedirectStandardOutput "$env:RUNNER_TEMP\gpbs.out" -RedirectStandardError "$env:RUNNER_TEMP\gpbs.err"
-          Start-Sleep -Seconds 3
-          if ($p.HasExited) { Get-Content "$env:RUNNER_TEMP\gpbs.err"; throw "gpbs exited ($($p.ExitCode))" }
-          $all = @(Get-Process -Name gpbs)
-          if ($all.Count -ne 1 -or $all[0].Id -ne $p.Id) { throw "expected only our gpbs ($($p.Id)), found: $($all.Id -join ', ')" }
-          "pid=$($p.Id)" >> $env:GITHUB_OUTPUT
-          "created=$($p.StartTime.ToUniversalTime().Ticks)" >> $env:GITHUB_OUTPUT
-          Write-Host "gpbs $($p.Id) started $($p.StartTime.ToUniversalTime().ToString('o'))"
-
       - name: App launch test
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
+          # The test's pasteboard server, started by this step and living exactly as long as it: if the test's first
+          # pasteboard use started gpbs, gpbs (and the console host Windows gives it) would join the test's job object
+          # and outlive it. Refuses if a gpbs is already running, so the one below is ours; it's this shell's own
+          # child, and is stopped only if its Windows pid still has the creation time recorded here.
+          ps -W | grep -qi '\\gpbs.exe' && { echo "a gpbs is already running: the launch test needs its own"; exit 1; }
+          gpbs --no-fork </dev/null >"$RUNNER_TEMP/gpbs.log" 2>&1 &
+          gp=$!
+          sleep 3
+          kill -0 $gp 2>/dev/null || { cat "$RUNNER_TEMP/gpbs.log"; echo "gpbs exited"; exit 1; }
+          gwin=$(cat /proc/$gp/winpid)
+          ticks() { powershell -NoProfile -Command "\$p = Get-Process -Id $1 -ErrorAction SilentlyContinue; if (\$p -and \$p.ProcessName -eq 'gpbs') { \$p.StartTime.ToUniversalTime().Ticks }" | tr -d '\r'; }
+          created=$(ticks $gwin)
+          [ -n "$created" ] || { echo "pid $gwin isn't gpbs"; exit 1; }
+          echo "our gpbs: windows pid $gwin, created $created"
+          stop_gpbs() {
+            if [ "$(ticks $gwin)" = "$created" ]; then kill $gp; wait $gp 2>/dev/null; echo "stopped our gpbs $gwin"
+            else echo "gpbs $gwin is gone or isn't ours any more: nothing stopped"; return 1; fi
+          }
           COT_SELFTEST_SHELL="$(cygpath -w /usr/bin/sh.exe)" COT_SELFTEST_STATE=build/app-selftest-state.txt \
             timeout 300 ./build/CocoaTerminalAppSelfTest.exe || status=$?
+          stop_gpbs || status=${status:-1}
+          if ps -W | grep -qi '\\gpbs.exe'; then ps -W | grep -i gpbs; echo "a gpbs is still running"; status=${status:-1}; fi
           # No result file, or one without its last line, fails the step whatever the exit code said.
           test -s build/app-selftest-state.txt || { echo "no result file"; exit 1; }
           cat build/app-selftest-state.txt
@@ -195,24 +192,6 @@ jobs:
           # The pasteboard must have been ours: a gpbs in the test's own job means it started another.
           if grep -E '^(DAEMON|SURVIVOR)( DAEMON-CHILD)? [0-9]+ .*gpbs' build/app-selftest-state.txt; then echo "the test started its own gpbs"; exit 1; fi
           exit ${status:-0}
-
-      # Stops the gpbs started above, and only if the process with its pid is still gpbs with the same creation time.
-      # Anything else (it's gone, or the pid now belongs to another process) fails the step and stops nothing.
-      - name: Stop the launch test's pasteboard server
-        if: ${{ always() && steps.gpbs.outputs.pid != '' }}
-        shell: pwsh
-        run: |
-          $p = Get-Process -Id ${{ steps.gpbs.outputs.pid }} -ErrorAction SilentlyContinue
-          if (-not $p) { throw "our gpbs (${{ steps.gpbs.outputs.pid }}) is gone: it exited during the test" }
-          if ($p.ProcessName -ne 'gpbs' -or $p.StartTime.ToUniversalTime().Ticks -ne ${{ steps.gpbs.outputs.created }}) {
-            throw "pid ${{ steps.gpbs.outputs.pid }} is now $($p.ProcessName), started $($p.StartTime): not ours, left alone"
-          }
-          Stop-Process -Id $p.Id
-          $p.WaitForExit(10000) | Out-Null
-          if (-not $p.HasExited) { throw "our gpbs didn't stop" }
-          $left = @(Get-Process -Name gpbs -ErrorAction SilentlyContinue)
-          if ($left.Count -gt 0) { throw "another gpbs is running: $($left.Id -join ', ')" }
-          Write-Host "stopped our gpbs ${{ steps.gpbs.outputs.pid }}"
 
       - name: Keep the app launch test's results
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

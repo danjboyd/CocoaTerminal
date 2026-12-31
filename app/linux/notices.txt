@@ -12,7 +12,7 @@ libs-back-COPYING.txt             libs-back bf3b3ced525f08415a20d109f05be1f91492
 libs-back-COPYING.LIB.txt         libs-back bf3b3ced525f08415a20d109f05be1f91492414c COPYING.LIB (LGPL: the backend)
 libs-corebase-COPYING.txt         libs-corebase e5983493d5ddf9c5b7e562f166855d9517a3f179 COPYING (in Local/Library)
 libs-corebase-COPYING.LIB.txt     libs-corebase e5983493d5ddf9c5b7e562f166855d9517a3f179 COPYING.LIB (LGPL: the library)
-trellis-COPYING.LIB.txt           gnustep-trellis v0.14.0 90972530 COPYING.LIB (LGPL: libTrellis, libTrellisEngine)
+trellis-COPYING.LIB.txt           gnustep-trellis v0.14.2 cbc532b7 COPYING.LIB (LGPL: libTrellis, libTrellisEngine)
 # The AppImage launcher (type-2 runtime) appimagetool 1.9.1 embeds, and the parts it links.
 # The zstd, musl and mimalloc versions are inferred, not confirmed.
 appimage-runtime-LICENSE.txt      AppImage type2-runtime (MIT)

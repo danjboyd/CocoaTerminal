@@ -367,7 +367,7 @@
       },
       {
         "name": "Trellis",
-        "version": "0.14.0 (90972530)",
+        "version": "0.14.2 (cbc532b7)",
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/danjboyd/gnustep-trellis",
         "stageRelativePath": "metadata/licenses/trellis-COPYING.LIB.txt"

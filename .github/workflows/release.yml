@@ -1,0 +1,130 @@
+# Builds CocoaTerminal's Windows MSI the way a release will: on a clean runner, from pinned sources, with
+# gnustep-packager. Run by hand only, and it publishes nothing: the MSI itself is not uploaded, only its SHA-256, the
+# list of staged files and the packager's diagnostics, so the build can be compared with others.
+#
+# The pins below match app/windows/package.manifest.json's notices; stage-msi.py refuses a theme whose commit differs.
+name: Release build (dry run)
+
+on:
+  workflow_dispatch:
+  # While this job is being written: a manual run needs the file on the default branch. Removed before merging.
+  push:
+    branches: [release-job]
+
+permissions:
+  contents: read
+
+env:
+  TRELLIS_TAG: v0.14.3
+  WINUI_TAG: 0.1.0-alpha18
+  WINUI_COMMIT: e41932e6eef778210f542a922fdda2775d1db852
+  PACKAGER_TAG: v0.1.33
+  # gnustep-packager's own pin for WiX 3.11 (backends/msi/lib/msi.ps1).
+  WIX_URL: https://github.com/wixtoolset/wix3/releases/download/wix3112rtm/wix311-binaries.zip
+  WIX_SHA256: 2c1888d5d1dba377fc7fa14444cf556963747ff9a0a289a3599cf09da03b9e2e
+
+jobs:
+  msi:
+    name: Windows MSI
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: CLANG64
+          update: true
+          install: make git
+          pacboy: >-
+            clang:p cmake:p ninja:p pkgconf:p libvterm:p freetype:p fontconfig:p
+            gnustep-make:p gnustep-base:p gnustep-gui:p gnustep-back:p
+
+      # Its blocks runtime and libobjc2 both install Block.h, which pacman refuses without --overwrite.
+      - name: libdispatch
+        run: pacman -S --noconfirm --needed --overwrite '/clang64/include/Block*.h' mingw-w64-clang-x86_64-libdispatch
+
+      - name: Toolchain
+        run: pacman -Q | grep -E 'gnustep|libobjc2|libdispatch|clang-[0-9]|libvterm' | tee "$RUNNER_TEMP/toolchain.txt"
+
+      # Trellis, for the Preferences window. HAVE_MODE_T: libdispatch's Windows header redefines mode_t otherwise.
+      - name: Trellis
+        run: |
+          git clone -q --depth 1 -b "$TRELLIS_TAG" https://github.com/danjboyd/gnustep-trellis.git "$RUNNER_TEMP/trellis"
+          cd "$RUNNER_TEMP/trellis"
+          make -j4 hot_reload=no TOOL_NAME= APP_NAME= messages=yes CC=clang CXX=clang++ OBJCXX=clang++ \
+            "ADDITIONAL_OBJCFLAGS=-DHAVE_MODE_T"
+          S="$RUNNER_TEMP/trellis-stage"; mkdir -p "$S/include/Trellis" "$S/lib" "$S/bin"
+          for f in $(sed -n 's/^libTrellisEngine_HEADER_FILES = //p' GNUmakefile); do cp Source/Engine/$f "$S/include/Trellis/"; done
+          for f in $(sed -n 's/^libTrellis_HEADER_FILES = //p' GNUmakefile); do cp Source/View/$f "$S/include/Trellis/"; done
+          cp obj/*.dll.a "$S/lib/"; cp obj/*.dll "$S/bin/"; cp COPYING.LIB "$S/"
+
+      - name: WinUI theme
+        run: |
+          git clone -q --depth 1 -b "$WINUI_TAG" https://github.com/danjboyd/plugins-themes-winuitheme.git "$RUNNER_TEMP/winui"
+          cd "$RUNNER_TEMP/winui"
+          test "$(git rev-parse HEAD)" = "$WINUI_COMMIT" || { echo "tag $WINUI_TAG is not $WINUI_COMMIT"; exit 1; }
+          make -j4 messages=yes CC=clang CXX=clang++ OBJCXX=clang++ "ADDITIONAL_OBJCFLAGS=-DHAVE_MODE_T"
+          S="$RUNNER_TEMP/themes/WinUITheme"; mkdir -p "$S/licenses"
+          cp -r WinUITheme.theme "$S/"; cp COPYING.LIB "$S/licenses/"; git rev-parse HEAD > "$S/COMMIT"
+
+      - name: Build
+        run: |
+          S="$RUNNER_TEMP/trellis-stage"
+          cmake -S . -B build2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCOCOATERMINAL_BUILD_APP=ON \
+            -DTRELLIS_INCLUDE_DIR="$(cygpath -m "$S/include")" \
+            -DTRELLIS_LIBRARY="$(cygpath -m "$S/lib/libTrellis.dll.a")" \
+            -DTRELLIS_ENGINE_LIBRARY="$(cygpath -m "$S/lib/libTrellisEngine.dll.a")"
+          cmake --build build2 --target CocoaTerminalApp
+          grep -q 'COCOATERMINAL_PREFERENCES' build2/build.ninja || { echo "the app was built without Preferences"; exit 1; }
+          test -f build2/CocoaTerminal.exe
+
+      - name: WiX
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'wix.zip'
+          Invoke-WebRequest -Uri $env:WIX_URL -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($hash -ne $env:WIX_SHA256) { throw "WiX download is $hash, not $env:WIX_SHA256" }
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'wix')
+
+      - name: gnustep-packager
+        run: git clone -q --depth 1 -b "$PACKAGER_TAG" https://github.com/danjboyd/gnustep-packager.git "$RUNNER_TEMP/gnustep-packager"
+
+      # Build, stage and package only. Never `validate -Backend msi`: that installs the MSI and launches the app.
+      - name: Package
+        shell: pwsh
+        env:
+          COT_WIN_EXTRA_LICENSES: ${{ github.workspace }}\app\windows\extra-licenses
+        run: |
+          $msys = '${{ steps.msys2.outputs.msys2-location }}'.Replace('\', '/')
+          $env:GP_GNUSTEP_CLI_ROOT = $msys
+          $env:COT_CLANG64 = "$msys/clang64"
+          $env:COT_PACMAN_LOCAL = "$msys/var/lib/pacman/local"
+          $env:COT_TRELLIS = "$env:RUNNER_TEMP\trellis-stage"
+          $env:COT_THEMES = "$env:RUNNER_TEMP\themes"
+          $env:PATH = "$env:RUNNER_TEMP\wix;$msys\clang64\bin;$env:PATH"
+          & "$env:RUNNER_TEMP\gnustep-packager\scripts\run-packaging-pipeline.ps1" -Manifest app/windows/package.manifest.json `
+            -Backend msi -SkipHostPreflight -SkipProvision -SkipSharedValidation -SkipBackendValidation
+          if ($LASTEXITCODE -ne 0) { throw "packaging failed ($LASTEXITCODE)" }
+          $msi = Get-ChildItem dist/msi-packages/*.msi | Select-Object -First 1
+          $out = Join-Path $env:RUNNER_TEMP 'report'; New-Item -ItemType Directory -Force $out | Out-Null
+          "$((Get-FileHash -Algorithm SHA256 $msi.FullName).Hash.ToLowerInvariant())  $($msi.Name)" | Tee-Object (Join-Path $out 'msi.sha256')
+          Get-ChildItem -Recurse -File dist/msi-stage | ForEach-Object { $_.FullName.Substring((Resolve-Path dist/msi-stage).Path.Length + 1).Replace('\', '/') } |
+            Sort-Object | Set-Content (Join-Path $out 'stage-files.txt')
+          Copy-Item dist/msi-packages/*.diagnostics.txt, dist/msi-packages/*.metadata.json $out
+          Copy-Item "$env:RUNNER_TEMP\toolchain.txt" $out
+
+      # The report only: the MSI isn't uploaded, as nothing is published before a release.
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: msi-report
+          path: ${{ runner.temp }}/report
+          if-no-files-found: warn
+          retention-days: 7

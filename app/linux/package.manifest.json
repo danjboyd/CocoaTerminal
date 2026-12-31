@@ -18,7 +18,8 @@
         "libegl-dev",
         "libgl-dev",
         "libfreetype-dev",
-        "libfontconfig-dev"
+        "libfontconfig-dev",
+        "libglib2.0-dev"
       ]
     }
   },
@@ -79,6 +80,7 @@
       "kind": "staged-layout",
       "requiredPaths": [
         "app/CocoaTerminal.app/CocoaTerminal",
+        "app/CocoaTerminal.app/CocoaTerminalWindowTabbing.so",
         "metadata/icons/app.png",
         "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
         "metadata/licenses/libvterm-copyright.txt",
@@ -103,6 +105,7 @@
         "metadata/licenses/launcher-libzstd-LICENSE.txt",
         "metadata/licenses/launcher-mimalloc-LICENSE.txt",
         "metadata/licenses/launcher-musl-COPYRIGHT.txt",
+        "metadata/licenses/trellis-COPYING.LIB.txt",
         "metadata/licenses/THIRD-PARTY-NOTICES.md"
       ],
       "timeoutSeconds": 30
@@ -131,7 +134,18 @@
       "validation": {
         "runtimeClosure": "strict",
         "requireLoaderSearchPath": true,
-        "allowedSystemLibraries": []
+        "allowedSystemLibraries": [
+          "ld-linux-x86-64.so.2",
+          "libc.so.6",
+          "libm.so.6",
+          "libresolv.so.2",
+          "libdl.so.2",
+          "libpthread.so.0",
+          "librt.so.1",
+          "libutil.so.1",
+          "libstdc++.so.6",
+          "libgcc_s.so.1"
+        ]
       }
     }
   },
@@ -146,7 +160,7 @@
       },
       {
         "name": "libvterm",
-        "version": "0.3.3-3+b1 (Debian libvterm0)",
+        "version": "0.3.3-2build1 (Ubuntu 24.04 libvterm0)",
         "license": "MIT",
         "homepage": "https://www.leonerd.org.uk/code/libvterm/",
         "stageRelativePath": "metadata/licenses/libvterm-copyright.txt"

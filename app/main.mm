@@ -41,6 +41,15 @@ static void COTApplyGNUstepSettings(void) {
       changed = YES;
     }
   }
+  // What this launch applied, for Preferences to compare against: a theme can set NSMenuInterfaceStyle itself (in its
+  // GSThemeDomain), so the merged default doesn't say what the setting was.
+  NSString *applied = [arguments objectForKey:@"NSMenuInterfaceStyle"];
+  NSString *launchMenus = [applied isEqual:@"NSWindows95InterfaceStyle"] ? @"in-window"
+                          : [applied isEqual:@"NSNextStepInterfaceStyle"] ? @"nextstep" : @"theme";
+  if (![[arguments objectForKey:@"COTLaunchMenuStyle"] isEqual:launchMenus]) {
+    [arguments setObject:launchMenus forKey:@"COTLaunchMenuStyle"];
+    changed = YES;
+  }
   if (changed) {
     [defaults removeVolatileDomainForName:NSArgumentDomain];
     [defaults setVolatileDomain:arguments forName:NSArgumentDomain];

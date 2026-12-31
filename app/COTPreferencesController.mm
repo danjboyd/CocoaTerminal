@@ -110,9 +110,8 @@ static NSArray *COTInstalledThemes(void) {
   if (_window != nil) return YES;
   _launchTheme = [[NSUserDefaults standardUserDefaults] stringForKey:@"GSTheme"] ?: @"GNUstep";
   if ([_launchTheme length] == 0) _launchTheme = @"GNUstep";
-  NSString *style = [[NSUserDefaults standardUserDefaults] stringForKey:@"NSMenuInterfaceStyle"];
-  _launchMenus = [style isEqualToString:@"NSWindows95InterfaceStyle"] ? @"in-window"
-                 : [style isEqualToString:@"NSNextStepInterfaceStyle"] ? @"nextstep" : @"theme";
+  // What main.mm applied at launch, not the merged NSMenuInterfaceStyle: themes set that one themselves.
+  _launchMenus = [[NSUserDefaults standardUserDefaults] stringForKey:@"COTLaunchMenuStyle"] ?: @"theme";
   NSError *error = nil;
   TRMarkupDocument *document = [TRMarkupDocument documentWithString:[NSString stringWithUTF8String:kCOTPreferencesMarkup]
                                                                name:@"Preferences.trellis"
@@ -179,7 +178,12 @@ static NSArray *COTInstalledThemes(void) {
   if ([self.theme indexOfItemWithTitle:current] < 0) [self.theme addItemWithTitle:current];
   [self.theme selectItemWithTitle:current];
 
-  NSUInteger menu = [COTMenuValues() indexOfObject:[self stringFor:@"gnustep.menu_style"] ?: @"theme"];
+#if defined(_WIN32)
+  NSString *unsetMenus = @"in-window";  // main.mm's default on Windows when the file sets none
+#else
+  NSString *unsetMenus = @"theme";
+#endif
+  NSUInteger menu = [COTMenuValues() indexOfObject:[self stringFor:@"gnustep.menu_style"] ?: unsetMenus];
   [self.menus selectItemAtIndex:menu == NSNotFound ? 0 : (NSInteger)menu];
 
   NSString *bg = [[self stringFor:@"colors.primary.background"] lowercaseString];

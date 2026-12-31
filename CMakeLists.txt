@@ -277,6 +277,12 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_link_libraries(CocoaTerminalSearchTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalSearchTests COMMAND CocoaTerminalSearchTests)
 
+  # Focus reports leave a scrolled-up view and its selection alone, and still reach the program. Needs a display.
+  add_executable(CocoaTerminalFocusReportScrollTests tests/COTFocusReportScrollTests.mm)
+  set_target_properties(CocoaTerminalFocusReportScrollTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalFocusReportScrollTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalFocusReportScrollTests COMMAND CocoaTerminalFocusReportScrollTests)
+
   add_executable(CocoaTerminalOSCTests tests/COTTerminalOSCTests.mm)
   set_target_properties(CocoaTerminalOSCTests PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_link_libraries(CocoaTerminalOSCTests PRIVATE CocoaTerminal::CocoaTerminal)

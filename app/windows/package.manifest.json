@@ -7,7 +7,7 @@
     "id": "com.danjboyd.CocoaTerminal",
     "name": "CocoaTerminal",
     "displayName": "CocoaTerminal",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "manufacturer": "Daniel Boyd",
     "summary": "A small terminal built on the CocoaTerminal library",
     "license": "LGPL-2.1-or-later"
@@ -62,6 +62,9 @@
         "app/CocoaTerminal.app/Resources/Info-gnustep.plist",
         "runtime/bin/gnustep-gui-0_33.dll",
         "runtime/bin/libvterm-0.dll",
+        "runtime/bin/Trellis-0.dll",
+        "runtime/bin/TrellisEngine-0.dll",
+        "metadata/licenses/windows/gnustep-trellis/COPYING.LIB",
         "runtime/lib/GNUstep/Bundles/libgnustep-back-033.bundle/libgnustep-back-033.dll",
         "runtime/etc/fonts/fonts.conf",
         "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
@@ -81,10 +84,17 @@
     "runtimeNotices": [
       {
         "name": "CocoaTerminal",
-        "version": "0.1.0",
+        "version": "0.1.1",
         "license": "LGPL-2.1-or-later",
         "source": "https://github.com/danjboyd/CocoaTerminal",
         "stageRelativePath": "metadata/licenses/CocoaTerminal-LGPL-2.1.txt"
+      },
+      {
+        "name": "Trellis",
+        "license": "LGPL-2.1-or-later",
+        "source": "https://github.com/danjboyd/gnustep-trellis",
+        "stageRelativePath": "metadata/licenses/windows/gnustep-trellis/COPYING.LIB",
+        "libraries": ["Trellis-0", "TrellisEngine-0"]
       },
       {
         "name": "Third-party components (MSYS2 CLANG64 packages; per-package texts in metadata/licenses/windows/)",

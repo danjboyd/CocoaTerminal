@@ -7,6 +7,8 @@ Environment:
   COT_CLANG64                the MSYS2 CLANG64 root the exe was built with (holding bin/, lib/GNUstep, etc/fonts)
   COT_PACMAN_LOCAL           that installation's pacman database (var/lib/pacman/local), to map files to packages
   COT_WIN_EXTRA_LICENSES     licence texts for the packages MSYS2 installs none for, named <package>-<version>-<file>.txt
+  COT_TRELLIS                Trellis built for this toolchain (bin/Trellis-0.dll, bin/TrellisEngine-0.dll and
+                             COPYING.LIB), required when the exe was built with Preferences (imports Trellis-0.dll)
 
 What it stages:
   app/CocoaTerminal.app/      the exe, Info-gnustep.plist and the icon
@@ -88,6 +90,21 @@ def imports(path):
 
 
 available = {os.path.basename(p).lower(): p for p in glob.glob(os.path.join(clang64, "bin", "*.dll"))}
+# Trellis isn't an MSYS2 package: its DLLs come from COT_TRELLIS, and its licence from there too.
+TRELLIS_PACKAGE = "gnustep-trellis"
+trellis = os.environ.get("COT_TRELLIS")
+trellis_dlls = {}
+if "trellis-0.dll" in imports(exe):
+    if not trellis or not os.path.isdir(trellis):
+        fail("the exe imports Trellis-0.dll: set COT_TRELLIS to the Trellis build (bin/ and COPYING.LIB)")
+    for name in ("Trellis-0.dll", "TrellisEngine-0.dll"):
+        path = os.path.join(trellis, "bin", name)
+        if not os.path.isfile(path):
+            fail(f"{path} is missing")
+        trellis_dlls[name.lower()] = path
+    if not os.path.isfile(os.path.join(trellis, "COPYING.LIB")):
+        fail(f"{os.path.join(trellis, 'COPYING.LIB')} is missing")
+    available.update(trellis_dlls)
 queue = [exe] + glob.glob(os.path.join(gs_dst, "Bundles", "**", "*.dll"), recursive=True)
 seen, bundled = set(), {}
 while queue:
@@ -123,6 +140,8 @@ for dirpath, _, filenames in os.walk(runtime):
     for filename in filenames:
         rel = os.path.relpath(os.path.join(dirpath, filename), runtime).replace(os.sep, "/")
         package = owner.get(source_of(rel).lower())
+        if package is None and rel.startswith("bin/") and filename.lower() in trellis_dlls:
+            package = TRELLIS_PACKAGE
         if package is None:
             uncovered.append(rel)
         else:
@@ -134,6 +153,11 @@ if uncovered:
 packages = sorted({package for _, package in mapping})
 missing = []
 for package in packages:
+    if package == TRELLIS_PACKAGE:
+        os.makedirs(os.path.join(licenses, "windows", TRELLIS_PACKAGE))
+        shutil.copy2(os.path.join(trellis, "COPYING.LIB"),
+                     os.path.join(licenses, "windows", TRELLIS_PACKAGE, "COPYING.LIB"))
+        continue
     match = re.match(r"mingw-w64-clang-x86_64-(.+)-([^-]+-[^-]+)$", package)
     if not match:
         fail(f"can't parse the package name {package}")
@@ -152,7 +176,8 @@ for package in packages:
 if missing:
     fail("no licence text for: " + ", ".join(missing))
 with open(os.path.join(licenses, "windows", "FILE-PACKAGES.txt"), "w", encoding="utf-8", newline="\n") as handle:
-    handle.write("# Each shipped runtime file (relative to runtime/) and the MSYS2 CLANG64 package it comes from.\n")
+    handle.write("# Each shipped runtime file (relative to runtime/) and the MSYS2 CLANG64 package it comes from"
+                 " (gnustep-trellis: built from github.com/danjboyd/gnustep-trellis).\n")
     for rel, package in sorted(mapping):
         handle.write(f"{rel}\t{package}\n")
 shutil.copy2(os.path.join(repo, "COPYING.LESSER"), os.path.join(licenses, "CocoaTerminal-LGPL-2.1.txt"))

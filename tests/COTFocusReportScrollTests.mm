@@ -40,13 +40,14 @@ int main() {
   [NSApplication sharedApplication];
   COTTerminalConfiguration *configuration = [COTTerminalConfiguration defaultConfiguration];
   [configuration setScrollbackLineLimit:1000];
-  // 120 numbered lines (line 10 marked), focus reports on, then the next 6 bytes of input (CSI O and CSI I, unbuffered and unechoed)
-  // shown as "REPORTS" and their characters.
+  // 120 numbered lines (line 10 marked), focus reports on, then the next 6 bytes of input (CSI O and CSI I, unbuffered
+  // and unechoed), shown as "REPORTS" and their characters only after a Return: output while scrolled up would drop
+  // the selection by itself.
   NSString *script =
       @"i=1; while [ $i -le 120 ]; do if [ $i = 10 ]; then echo \"line $i marker\"; else echo \"line $i\"; fi; "
        "i=$((i+1)); done; "
        "printf '\\033[?1004hDONE'; stty raw -echo; r=$(head -c 6 | od -An -c | tr -d ' \\n'); "
-       "stty sane; printf '\\r\\nREPORTS %s\\r\\n' \"$r\"; exec sleep 30";
+       "stty sane; read x; printf 'REPORTS %s\\n' \"$r\"; exec sleep 30";
 #if defined(_WIN32)
   NSString *shell = @"C:\\msys64\\usr\\bin\\sh.exe";
 #else
@@ -97,6 +98,7 @@ int main() {
 #if !defined(_WIN32)
   // The program got both reports, in order.
   [session scrollToBottom];
+  [session sendInput:[@"\r" dataUsingEncoding:NSUTF8StringEncoding]];
   deadline = [NSDate dateWithTimeIntervalSinceNow:10];
   while ([deadline timeIntervalSinceNow] > 0 && !AnyLineHasPrefix(session, @"REPORTS")) Spin(0.05);
   BOOL both = AnyLineHasPrefix(session, @"REPORTS 033[O033[I");

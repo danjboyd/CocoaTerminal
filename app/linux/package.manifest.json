@@ -341,7 +341,7 @@
     {
       "name": "WinUITheme",
       "repo": "https://github.com/danjboyd/plugins-themes-winuitheme.git",
-      "ref": "2a2101af043ca7da5947d1311b4e6b9d4fe0e0f5",
+      "ref": "e41932e6eef778210f542a922fdda2775d1db852",
       "platforms": [
         "appimage"
       ],

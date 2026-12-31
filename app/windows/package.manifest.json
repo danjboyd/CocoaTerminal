@@ -105,7 +105,7 @@
       },
       {
         "name": "WinUI window theme",
-        "version": "943bcf1f47ea1e91a6ea860ed6a86ee1ea96bb17",
+        "version": "2a2101af043ca7da5947d1311b4e6b9d4fe0e0f5",
         "license": "LGPL-2.1-or-later",
         "source": "https://github.com/danjboyd/plugins-themes-winuitheme",
         "stageRelativePath": "metadata/licenses/windows/theme-WinUITheme/COPYING.LIB",

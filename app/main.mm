@@ -10,8 +10,11 @@
 #import "COTAppDelegate.h"
 #import "COTConfigLoader.h"
 #if defined(COCOATERMINAL_WINDOW_TABBING)
-#define GSWT_EXPORT extern "C"  // compiled as Objective-C; this file is Objective-C++
-#import "GSWindowTabbing.h"
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
 #endif
 
 // The config's GNUstep settings, which must be in place before NSApplication loads its theme: gnustep.theme becomes
@@ -76,6 +79,35 @@ static void COTRegisterX11ModifierKeys(void) {
 }
 #endif
 
+#if defined(COCOATERMINAL_WINDOW_TABBING)
+// Apple's window tabbing for a theme that doesn't have it (GNUstep's own, Cromatica): the module beside the executable
+// holds gnustep-window-tabbing. Called after NSApplication has loaded the theme. A theme that brings its own copy
+// (Adwaita, WinUITheme) has installed it already, and the module is then never loaded, so only one copy of those classes
+// exists. COCOATERMINAL_TABS=strip keeps the app's own tab strip instead.
+static void COTLoadWindowTabbing(void) {
+  if ([NSWindow instancesRespondToSelector:@selector(addTabbedWindow:ordered:)]) return;
+  NSString *choice = [[[NSProcessInfo processInfo] environment] objectForKey:@"COCOATERMINAL_TABS"];
+  if ([[choice lowercaseString] isEqualToString:@"strip"]) return;
+  NSString *dir = [[[NSBundle mainBundle] executablePath] stringByDeletingLastPathComponent];
+  typedef BOOL (*Install)(void);
+  Install install = NULL;
+#if defined(_WIN32)
+  NSString *path = [dir stringByAppendingPathComponent:@"CocoaTerminalWindowTabbing.dll"];
+  HMODULE module = LoadLibraryW((const wchar_t *)[path fileSystemRepresentation]);
+  if (module != NULL) install = (Install)(void *)GetProcAddress(module, "GSWindowTabbingInstall");
+#else
+  NSString *path = [dir stringByAppendingPathComponent:@"CocoaTerminalWindowTabbing.so"];
+  void *module = dlopen([path fileSystemRepresentation], RTLD_NOW | RTLD_LOCAL);
+  if (module != NULL) install = (Install)dlsym(module, "GSWindowTabbingInstall");
+#endif
+  if (install == NULL) {
+    fprintf(stderr, "CocoaTerminal: window tabs unavailable (%s); using the app's tab strip\n", [path UTF8String]);
+    return;
+  }
+  install();
+}
+#endif
+
 int main(int argc, const char *argv[]) {
   (void)argc;
   (void)argv;
@@ -88,13 +120,7 @@ int main(int argc, const char *argv[]) {
 #endif
   NSApplication *app = [NSApplication sharedApplication];
 #if defined(COCOATERMINAL_WINDOW_TABBING)
-  // After NSApplication, which loads the theme: a theme with its own copy (Adwaita, WinUITheme) has installed it already
-  // and this does nothing; under one without tabs (GNUstep's own) it adds Apple's tabbing API with GSTheme's drawing.
-  // COCOATERMINAL_TABS=strip keeps the app's own strip instead.
-  if (![[[[[NSProcessInfo processInfo] environment] objectForKey:@"COCOATERMINAL_TABS"] lowercaseString]
-        isEqualToString:@"strip"]) {
-    GSWindowTabbingInstall();
-  }
+  COTLoadWindowTabbing();
 #endif
   COTAppDelegate *delegate = [[COTAppDelegate alloc] init];
   [app setDelegate:delegate];

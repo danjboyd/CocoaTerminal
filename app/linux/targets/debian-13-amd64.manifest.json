@@ -79,6 +79,7 @@
       "kind": "staged-layout",
       "requiredPaths": [
         "app/CocoaTerminal.app/CocoaTerminal",
+        "app/CocoaTerminal.app/CocoaTerminalWindowTabbing.so",
         "metadata/icons/app.png",
         "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
         "metadata/licenses/libvterm-copyright.txt",

@@ -22,6 +22,7 @@ notices=${COT_NOTICES_DIR:?set COT_NOTICES_DIR to the folder of licence texts li
 # that unpacks the package instead of installing it).
 vterm_copyright=${COT_LIBVTERM_COPYRIGHT:-/usr/share/doc/libvterm0/copyright}
 exe=build-appimage/CocoaTerminal
+tabbing=build-appimage/CocoaTerminalWindowTabbing.so  # window tabs for themes without them, loaded beside the exe
 here=$(dirname "$0")
 
 fail() { echo "stage-app.sh: $*" >&2; exit 1; }
@@ -29,6 +30,7 @@ for tool in ldd awk find sort sha256sum strip; do
   command -v "$tool" >/dev/null 2>&1 || fail "$tool not found on PATH"
 done
 [ -x "$exe" ] || fail "$exe missing; run app/linux/build-app.sh first"
+[ -s "$tabbing" ] || fail "$tabbing missing; run app/linux/build-app.sh first"
 [ -d "$root/Local/Library" ] || fail "$root/Local/Library not found"
 [ ! -e "$stage" ] || fail "$stage already exists (an earlier run); remove it first"
 [ -d "$notices" ] || fail "$notices (COT_NOTICES_DIR) not found"
@@ -47,6 +49,8 @@ mkdir -p "$app/Resources" "$stage/runtime/lib" "$stage/runtime/System/Library" "
 # this checkout), and the package needs none of it.
 cp "$exe" "$app/CocoaTerminal"
 strip --strip-debug "$app/CocoaTerminal"
+cp "$tabbing" "$app/CocoaTerminalWindowTabbing.so"
+strip --strip-debug "$app/CocoaTerminalWindowTabbing.so"
 cp "$here/Info-gnustep.plist" "$app/Resources/Info-gnustep.plist"
 cp "$here/cocoaterminal.png" "$app/Resources/CocoaTerminal.png"
 
@@ -110,7 +114,8 @@ if find "$stage" \( -name 'libjbig*' -o -name 'libtiff*' \) | grep -q .; then
 fi
 
 # The finished stage: every file the manifest relies on is there and not empty.
-for path in app/CocoaTerminal.app/CocoaTerminal app/CocoaTerminal.app/Resources/Info-gnustep.plist \
+for path in app/CocoaTerminal.app/CocoaTerminal app/CocoaTerminal.app/CocoaTerminalWindowTabbing.so \
+    app/CocoaTerminal.app/Resources/Info-gnustep.plist \
     metadata/icons/app.png metadata/licenses/CocoaTerminal-LGPL-2.1.txt metadata/licenses/libvterm-copyright.txt \
     runtime/System/Tools/gdnc runtime/System/Tools/gpbs runtime/System/Tools/make_services; do
   [ -s "$stage/$path" ] || fail "the stage lacks $path"

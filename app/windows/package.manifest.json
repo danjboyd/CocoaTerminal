@@ -59,6 +59,7 @@
       "kind": "staged-layout",
       "requiredPaths": [
         "app/CocoaTerminal.app/CocoaTerminal.exe",
+        "app/CocoaTerminal.app/CocoaTerminalWindowTabbing.dll",
         "app/CocoaTerminal.app/Resources/Info-gnustep.plist",
         "runtime/bin/gnustep-gui-0_33.dll",
         "runtime/bin/libvterm-0.dll",

@@ -64,6 +64,11 @@ for folder in (os.path.join(app, "Resources"), os.path.join(runtime, "bin"), os.
 
 # The app bundle.
 shutil.copy2(exe, os.path.join(app, "CocoaTerminal.exe"))
+# Window tabs for themes without them: a module the exe loads from its own folder (see app/main.mm).
+tabbing = os.path.join(os.path.dirname(os.path.abspath(exe)), "CocoaTerminalWindowTabbing.dll")
+if not os.path.isfile(tabbing):
+    fail(f"{tabbing} is missing: build the CocoaTerminalApp target, which builds it too")
+shutil.copy2(tabbing, os.path.join(app, "CocoaTerminalWindowTabbing.dll"))
 shutil.copy2(os.path.join(repo, "app", "linux", "Info-gnustep.plist"), os.path.join(app, "Resources", "Info-gnustep.plist"))
 shutil.copy2(os.path.join(repo, "app", "linux", "cocoaterminal.png"), os.path.join(app, "Resources", "CocoaTerminal.png"))
 shutil.copy2(os.path.join(repo, "app", "linux", "cocoaterminal.png"), os.path.join(stage, "metadata", "icons", "app.png"))
@@ -105,7 +110,7 @@ if "trellis-0.dll" in imports(exe):
     if not os.path.isfile(os.path.join(trellis, "COPYING.LIB")):
         fail(f"{os.path.join(trellis, 'COPYING.LIB')} is missing")
     available.update(trellis_dlls)
-queue = [exe] + glob.glob(os.path.join(gs_dst, "Bundles", "**", "*.dll"), recursive=True)
+queue = [exe, tabbing] + glob.glob(os.path.join(gs_dst, "Bundles", "**", "*.dll"), recursive=True)
 seen, bundled = set(), {}
 while queue:
     for name in imports(queue.pop()) - seen:
@@ -189,7 +194,7 @@ for dirpath, dirnames, filenames in os.walk(stage):
         lower = name.lower()
         if lower in ("conpty.dll", "openconsole.exe", "gstls", "ca-certificates.crt") or lower.endswith(".nfont"):
             fail(f"{os.path.join(dirpath, name)} is in the stage; it isn't meant to be")
-for path in ("app/CocoaTerminal.app/CocoaTerminal.exe", "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
+for path in ("app/CocoaTerminal.app/CocoaTerminal.exe", "app/CocoaTerminal.app/CocoaTerminalWindowTabbing.dll", "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
              "metadata/licenses/THIRD-PARTY-NOTICES.md", "metadata/licenses/windows/FILE-PACKAGES.txt",
              "runtime/etc/fonts/fonts.conf", "runtime/lib/GNUstep/Bundles/libgnustep-back-033.bundle/libgnustep-back-033.dll"):
     if not os.path.isfile(os.path.join(stage, path)) or os.path.getsize(os.path.join(stage, path)) == 0:

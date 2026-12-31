@@ -259,19 +259,36 @@ if(COCOATERMINAL_BUILD_APP)
   target_link_libraries(CocoaTerminalApp PRIVATE CocoaTerminalAppCore)
   if(NOT APPLE)
     # Window tabbing (Apple's API) for themes that don't bring it, such as GNUstep's own: see
-    # third_party/gnustep-window-tabbing/VENDORED.md. Manual retain/release code, so no ARC.
+    # third_party/gnustep-window-tabbing/VENDORED.md. A loadable module beside the executable, not linked in: a theme
+    # with its own copy (Adwaita, WinUITheme) must be the only copy loaded (each copy keeps its own state, such as which
+    # window's "+" was pressed), and GSWindowTabbingInstall() finds its classes by name, which a static link would drop.
+    # main.mm loads it only when NSWindow has no -addTabbedWindow:ordered: after the theme is up. Manual retain/release
+    # code, so no ARC.
     set(COT_TABBING_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/gnustep-window-tabbing)
-    add_library(CocoaTerminalWindowTabbing STATIC
+    add_library(CocoaTerminalWindowTabbing MODULE
       ${COT_TABBING_DIR}/Source/NSWindowTab.m ${COT_TABBING_DIR}/Source/NSWindowTabGroup.m
       ${COT_TABBING_DIR}/Source/GSWindowTabbingWindow.m ${COT_TABBING_DIR}/Source/GSWindowTabbingDecorationView.m
       ${COT_TABBING_DIR}/Source/GSWindowTabBarView.m ${COT_TABBING_DIR}/Source/GSWindowTabBarLayout.m
       ${COT_TABBING_DIR}/Source/GSWindowTabbingTheme.m ${COT_TABBING_DIR}/Source/GSWindowTabbingInstall.m)
-    target_include_directories(CocoaTerminalWindowTabbing PUBLIC ${COT_TABBING_DIR}/Headers
-                               PRIVATE ${COT_TABBING_DIR}/Source)
-    target_compile_options(CocoaTerminalWindowTabbing PRIVATE -Wno-unused-variable -Wno-deprecated-declarations)
-    target_link_libraries(CocoaTerminalWindowTabbing PUBLIC CocoaTerminal::CocoaTerminal)
-    target_link_libraries(CocoaTerminalApp PRIVATE CocoaTerminalWindowTabbing)
+    set_target_properties(CocoaTerminalWindowTabbing PROPERTIES PREFIX "" OUTPUT_NAME CocoaTerminalWindowTabbing
+                          RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+                          LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    target_include_directories(CocoaTerminalWindowTabbing PRIVATE ${COT_TABBING_DIR}/Headers ${COT_TABBING_DIR}/Source
+                               ${COCOATERMINAL_GNUSTEP_INCLUDE_DIRS})
+    foreach(flag IN LISTS COCOATERMINAL_GNUSTEP_CFLAGS_OTHER)
+      target_compile_options(CocoaTerminalWindowTabbing PRIVATE ${flag})
+    endforeach()
+    target_compile_options(CocoaTerminalWindowTabbing PRIVATE -Wno-nullability-completeness -Wno-unused-variable
+                           -Wno-deprecated-declarations)
+    target_link_directories(CocoaTerminalWindowTabbing PRIVATE ${GNUSTEP_GUI_LIBRARY_DIRS})
+    target_link_options(CocoaTerminalWindowTabbing PRIVATE ${GNUSTEP_GUI_LDFLAGS_OTHER})
+    target_link_libraries(CocoaTerminalWindowTabbing PRIVATE ${GNUSTEP_GUI_LIBRARIES} gnustep-gui
+                          ${COT_OBJC_LIBRARY})
+    add_dependencies(CocoaTerminalApp CocoaTerminalWindowTabbing)
     target_compile_definitions(CocoaTerminalApp PRIVATE COCOATERMINAL_WINDOW_TABBING=1)
+    if(NOT WIN32)
+      target_link_libraries(CocoaTerminalApp PRIVATE ${CMAKE_DL_LIBS})
+    endif()
   endif()
 endif()
 

@@ -56,7 +56,11 @@ static NSArray *COTInstalledThemes(void) {
       }
     }
   }
-  return [names array];
+  NSMutableArray *sorted = [[names array] mutableCopy];
+  [sorted removeObject:@"GNUstep"];
+  [sorted sortUsingSelector:@selector(caseInsensitiveCompare:)];
+  [sorted insertObject:@"GNUstep" atIndex:0];
+  return sorted;
 }
 
 @implementation COTPreferencesController {
@@ -64,6 +68,8 @@ static NSArray *COTInstalledThemes(void) {
   NSWindow *_window;
   NSDictionary *_values;  // the file's values as last read
   NSString *_path;        // where saves go
+  NSString *_launchTheme; // the window theme and menu style this process started with
+  NSString *_launchMenus;
 }
 
 - (instancetype)initWithWriteHandler:(void (^)(NSString *))writeHandler {
@@ -100,6 +106,11 @@ static NSArray *COTInstalledThemes(void) {
 
 - (BOOL)loadWindow {
   if (_window != nil) return YES;
+  _launchTheme = [[NSUserDefaults standardUserDefaults] stringForKey:@"GSTheme"] ?: @"GNUstep";
+  if ([_launchTheme length] == 0) _launchTheme = @"GNUstep";
+  NSString *style = [[NSUserDefaults standardUserDefaults] stringForKey:@"NSMenuInterfaceStyle"];
+  _launchMenus = [style isEqualToString:@"NSWindows95InterfaceStyle"] ? @"in-window"
+                 : [style isEqualToString:@"NSNextStepInterfaceStyle"] ? @"nextstep" : @"theme";
   NSError *error = nil;
   TRMarkupDocument *document = [TRMarkupDocument documentWithString:[NSString stringWithUTF8String:kCOTPreferencesMarkup]
                                                                name:@"Preferences.trellis"
@@ -196,6 +207,7 @@ static NSArray *COTInstalledThemes(void) {
   if ([backend isEqualToString:@"automatic"]) backend = @"auto";
   NSUInteger drawing = [COTDrawingValues() indexOfObject:backend ?: @"auto"];
   [self.drawing selectItemAtIndex:drawing == NSNotFound ? 0 : (NSInteger)drawing];
+  [self showRestartRow];  // a change saved earlier (here or in the file) that still needs a restart
 }
 
 - (NSString *)stringFor:(NSString *)key {
@@ -218,6 +230,7 @@ static NSArray *COTInstalledThemes(void) {
   [self.message setStringValue:text ?: @""];
   if ([box respondsToSelector:@selector(setHidden:forSubview:)]) {
     [box setHidden:(text == nil) forSubview:self.message];
+    [self fitWindow];
   }
 }
 
@@ -263,16 +276,16 @@ static NSArray *COTInstalledThemes(void) {
 - (IBAction)themeChanged:(id)sender {
   (void)sender;
   NSString *name = [self.theme titleOfSelectedItem];
-  if ([self setKey:@"gnustep.theme" literal:[self quoted:name ?: @""]]) [self showRestartRow];
+  [self setKey:@"gnustep.theme" literal:[self quoted:name ?: @""]];
+  [self showRestartRow];
 }
 
 - (IBAction)menusChanged:(id)sender {
   (void)sender;
   NSInteger index = [self.menus indexOfSelectedItem];
   if (index < 0 || index >= (NSInteger)[COTMenuValues() count]) return;
-  if ([self setKey:@"gnustep.menu_style" literal:[self quoted:[COTMenuValues() objectAtIndex:(NSUInteger)index]]]) {
-    [self showRestartRow];
-  }
+  [self setKey:@"gnustep.menu_style" literal:[self quoted:[COTMenuValues() objectAtIndex:(NSUInteger)index]]];
+  [self showRestartRow];
 }
 
 - (IBAction)schemeChanged:(id)sender {
@@ -329,10 +342,35 @@ static NSArray *COTInstalledThemes(void) {
   [[NSWorkspace sharedWorkspace] openFile:_path];
 }
 
+// The restart row shows while the chosen theme or menu style differs from what this process started with.
 - (void)showRestartRow {
+  NSString *theme = [self.theme titleOfSelectedItem] ?: @"GNUstep";
+  NSInteger index = [self.menus indexOfSelectedItem];
+  NSString *menus = index >= 0 && index < (NSInteger)[COTMenuValues() count] ? [COTMenuValues() objectAtIndex:(NSUInteger)index]
+                                                                            : @"theme";
+  BOOL changed = ![theme isEqualToString:_launchTheme] || ![menus isEqualToString:_launchMenus];
   TRBoxView *box = (TRBoxView *)[_window contentView];
   if (self.restartRow != nil && [box respondsToSelector:@selector(setHidden:forSubview:)]) {
-    [box setHidden:NO forSubview:self.restartRow];
+    [box setHidden:!changed forSubview:self.restartRow];
+    [self fitWindow];
+  }
+}
+
+// Grows (or shrinks) the window to the form's height at its current width, so a row shown or hidden never covers the
+// footer.
+- (void)fitWindow {
+  TRBoxView *box = (TRBoxView *)[_window contentView];
+  if (![box respondsToSelector:@selector(fittingSizeForWidth:)]) return;
+  CGFloat width = NSWidth([box frame]);
+  NSSize wanted = [box fittingSizeForWidth:width];
+  if (wanted.height <= 0) return;
+  NSRect frame = [_window frame];
+  NSRect content = [_window contentRectForFrameRect:frame];
+  CGFloat delta = wanted.height - NSHeight(content);
+  if (delta > 0.5 || delta < -0.5) {
+    frame.size.height += delta;
+    frame.origin.y -= delta;  // keep the top edge where it is
+    [_window setFrame:frame display:YES];
   }
 }
 

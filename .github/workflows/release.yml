@@ -16,8 +16,8 @@ permissions:
 
 env:
   TRELLIS_TAG: v0.14.3
-  WINUI_TAG: 0.1.0-alpha18
-  WINUI_COMMIT: e41932e6eef778210f542a922fdda2775d1db852
+  WINUI_TAG: 0.1.0-alpha19
+  WINUI_COMMIT: 3ceb1edcd6c89d7bb4c5699370a426edf1bdb61c
   PACKAGER_TAG: v0.1.33
   # gnustep-packager's own pin for WiX 3.11 (backends/msi/lib/msi.ps1).
   WIX_URL: https://github.com/wixtoolset/wix3/releases/download/wix3112rtm/wix311-binaries.zip

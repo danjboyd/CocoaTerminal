@@ -157,6 +157,7 @@ if uncovered:
 # Licence texts for every package in the map: MSYS2's installed ones (share/licenses/<name>/), else the extra texts.
 packages = sorted({package for _, package in mapping})
 missing = []
+from_sources = {}  # package folder -> its texts, for packages MSYS2 installs no licence file for
 for package in packages:
     if package == TRELLIS_PACKAGE:
         os.makedirs(os.path.join(licenses, "windows", TRELLIS_PACKAGE))
@@ -176,6 +177,7 @@ for package in packages:
         os.makedirs(target)
         for extra in extras:
             shutil.copy2(extra, target)
+        from_sources[f"{name}-{version}"] = (package, [os.path.basename(extra) for extra in extras])
     else:
         missing.append(package)
 if missing:
@@ -185,6 +187,15 @@ with open(os.path.join(licenses, "windows", "FILE-PACKAGES.txt"), "w", encoding=
                  " (gnustep-trellis: built from github.com/danjboyd/gnustep-trellis).\n")
     for rel, package in sorted(mapping):
         handle.write(f"{rel}\t{package}\n")
+# A stable name for package.manifest.json's notice of these (the folders above carry versions): which packages' texts
+# come from their upstream source releases, and the libraries shipped from each.
+with open(os.path.join(licenses, "windows", "UPSTREAM-LICENSES.txt"), "w", encoding="utf-8", newline="\n") as handle:
+    handle.write("# MSYS2 installs no licence file for these packages. Their texts are taken from each package's upstream\n"
+                 "# source release and kept in the package's folder beside this file. Each line: the folder, its texts,\n"
+                 "# then the runtime files shipped from that package.\n")
+    for folder, (package, texts) in sorted(from_sources.items()):
+        shipped = sorted(rel for rel, owner in mapping if owner == package)
+        handle.write(f"{folder}\t{' '.join(texts)}\t{' '.join(shipped)}\n")
 shutil.copy2(os.path.join(repo, "COPYING.LESSER"), os.path.join(licenses, "CocoaTerminal-LGPL-2.1.txt"))
 shutil.copy2(os.path.join(repo, "app", "THIRD-PARTY-NOTICES.md"), os.path.join(licenses, "THIRD-PARTY-NOTICES.md"))
 
@@ -196,6 +207,7 @@ for dirpath, dirnames, filenames in os.walk(stage):
             fail(f"{os.path.join(dirpath, name)} is in the stage; it isn't meant to be")
 for path in ("app/CocoaTerminal.app/CocoaTerminal.exe", "app/CocoaTerminal.app/CocoaTerminalWindowTabbing.dll", "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
              "metadata/licenses/THIRD-PARTY-NOTICES.md", "metadata/licenses/windows/FILE-PACKAGES.txt",
+             "metadata/licenses/windows/UPSTREAM-LICENSES.txt",
              "runtime/etc/fonts/fonts.conf", "runtime/lib/GNUstep/Bundles/libgnustep-back-033.bundle/libgnustep-back-033.dll"):
     if not os.path.isfile(os.path.join(stage, path)) or os.path.getsize(os.path.join(stage, path)) == 0:
         fail(f"the stage lacks {path}")

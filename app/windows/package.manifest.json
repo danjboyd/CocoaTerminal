@@ -88,7 +88,10 @@
         "version": "0.1.1",
         "license": "LGPL-2.1-or-later",
         "source": "https://github.com/danjboyd/CocoaTerminal",
-        "stageRelativePath": "metadata/licenses/CocoaTerminal-LGPL-2.1.txt"
+        "stageRelativePath": "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
+        "libraries": [
+          "CocoaTerminalWindowTabbing"
+        ]
       },
       {
         "name": "Trellis",
@@ -96,6 +99,22 @@
         "source": "https://github.com/danjboyd/gnustep-trellis",
         "stageRelativePath": "metadata/licenses/windows/gnustep-trellis/COPYING.LIB",
         "libraries": ["Trellis-0", "TrellisEngine-0"]
+      },
+      {
+        "name": "Libraries whose MSYS2 package has no licence file (texts from their upstream source releases)",
+        "license": "See metadata/licenses/windows/UPSTREAM-LICENSES.txt and the package folders beside it",
+        "source": "MSYS2 CLANG64 binary packages; sources at https://github.com/msys2/MINGW-packages",
+        "stageRelativePath": "metadata/licenses/windows/UPSTREAM-LICENSES.txt",
+        "libraries": [
+          "libgif-7",
+          "libgmp-10",
+          "libgnutls-30",
+          "libhogweed-7",
+          "libidn2-0",
+          "libnettle-9",
+          "libp11-kit-0",
+          "libxslt-1"
+        ]
       },
       {
         "name": "Third-party components (MSYS2 CLANG64 packages; per-package texts in metadata/licenses/windows/)",

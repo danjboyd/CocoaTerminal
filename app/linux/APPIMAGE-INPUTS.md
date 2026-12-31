@@ -71,6 +71,8 @@ stdout, which the packager keeps under `dist/logs`. Nothing of that goes into th
 - Bundled: the app; GNUstep's Local/Library (without Headers and Documentation); the helper programs gdnc
   (notifications), gpbs (pasteboard: copy and paste) and make_services (first launch), which gnustep-gui starts; and
   every library they and the window themes link, except the ones below.
+- Bundled too: the DejaVu Sans and DejaVu Sans Mono fonts. gnustep-gui falls back to DejaVu, and Fedora doesn't install
+  it: without it the menus fail there.
 - Left to the system: the C runtime, and the C++ runtime (libstdc++, libgcc_s). The OpenGL driver is the system's and
   is loaded into the app, so the C++ runtime must be as new as that driver needs. libEGL and libGL are loaded at run
   time when they're there; without them the app draws with Cairo.

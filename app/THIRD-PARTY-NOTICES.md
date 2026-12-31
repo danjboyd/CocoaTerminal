@@ -32,6 +32,7 @@ commit named, because the toolchain installs none.
 | AppImage type-2 runtime (the launcher) | embedded by appimagetool 1.9.1 | MIT | appimage-runtime-LICENSE.txt |
 | In the launcher: libfuse, squashfuse, zlib | as embedded by appimagetool 1.9.1 | LGPL-2.1, BSD, Zlib | launcher-libfuse-LGPL2.txt, launcher-squashfuse-LICENSE.txt, launcher-zlib-LICENSE.txt |
 | In the launcher: zstd, mimalloc, musl | versions inferred, not confirmed | BSD-3-Clause, MIT, MIT | launcher-libzstd-LICENSE.txt, launcher-mimalloc-LICENSE.txt, launcher-musl-COPYRIGHT.txt |
+| DejaVu Sans and DejaVu Sans Mono fonts | Ubuntu 24.04 fonts-dejavu-core and fonts-dejavu-mono | Bitstream Vera; DejaVu changes public domain | fonts/DejaVu.txt |
 | The other system libraries (cairo, X11, ICU, fontconfig, GLib, TLS, image formats and so on) | Ubuntu 24.04's packages, unchanged; the exact versions are in the build's provenance file | as each package's file states | beside these texts, one per package, as gnustep-packager adds them |
 
 The C and C++ runtimes and the OpenGL drivers are not bundled. The AppImage uses the ones installed on the machine it

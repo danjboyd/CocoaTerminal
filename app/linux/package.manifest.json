@@ -19,7 +19,9 @@
         "libgl-dev",
         "libfreetype-dev",
         "libfontconfig-dev",
-        "libglib2.0-dev"
+        "libglib2.0-dev",
+        "fonts-dejavu-core",
+        "fonts-dejavu-mono"
       ]
     }
   },
@@ -128,6 +130,22 @@
       "gnustepConfig": {
         "systemRoot": "runtime/System"
       },
+      "fonts": {
+        "bundle": [
+          {
+            "name": "DejaVu",
+            "files": [
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+            ],
+            "licenseFile": "/usr/share/doc/fonts-dejavu-core/copyright",
+            "license": "Bitstream-Vera AND LicenseRef-DejaVu-Public-Domain",
+            "homepage": "https://dejavu-fonts.github.io/"
+          }
+        ]
+      },
       "smoke": {
         "mode": "launch-only"
       },
@@ -156,7 +174,8 @@
         "version": "0.1.1",
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/danjboyd/CocoaTerminal",
-        "stageRelativePath": "metadata/licenses/CocoaTerminal-LGPL-2.1.txt"
+        "stageRelativePath": "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
+        "libraries": ["CocoaTerminalWindowTabbing.so"]
       },
       {
         "name": "libvterm",
@@ -170,14 +189,16 @@
         "version": "b67709ad7851973fde127022d8ac6a710c82b1d5 (local patches)",
         "license": "MIT",
         "homepage": "https://github.com/gnustep/libobjc2",
-        "stageRelativePath": "metadata/licenses/libobjc2-COPYING.txt"
+        "stageRelativePath": "metadata/licenses/libobjc2-COPYING.txt",
+        "libraries": ["libobjc.so*"]
       },
       {
         "name": "libdispatch and libBlocksRuntime",
         "version": "4ce40128f607a6eb7b58077a06b7464c1518a30d",
         "license": "Apache-2.0",
         "homepage": "https://github.com/swiftlang/swift-corelibs-libdispatch",
-        "stageRelativePath": "metadata/licenses/libdispatch-LICENSE.txt"
+        "stageRelativePath": "metadata/licenses/libdispatch-LICENSE.txt",
+        "libraries": ["libdispatch.so*", "libBlocksRuntime.so*"]
       },
       {
         "name": "GNUstep Base tools (gdnc, make_services)",
@@ -191,7 +212,8 @@
         "version": "d898f703e618b86f9b7ecb0f05a257cb6ed3ffac (local patches)",
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/gnustep/libs-base",
-        "stageRelativePath": "metadata/licenses/libs-base-COPYING.LIB.txt"
+        "stageRelativePath": "metadata/licenses/libs-base-COPYING.LIB.txt",
+        "libraries": ["libgnustep-base.so*"]
       },
       {
         "name": "GNUstep Base (GPLv3 text)",
@@ -212,7 +234,8 @@
         "version": "7892137bdedd007eba8425f766e41481ddb4fda6",
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/gnustep/libs-gui",
-        "stageRelativePath": "metadata/licenses/libs-gui-COPYING.LIB.txt"
+        "stageRelativePath": "metadata/licenses/libs-gui-COPYING.LIB.txt",
+        "libraries": ["libgnustep-gui.so*"]
       },
       {
         "name": "GNUstep Back tool gpbs",
@@ -226,7 +249,8 @@
         "version": "bf3b3ced525f08415a20d109f05be1f91492414c",
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/gnustep/libs-back",
-        "stageRelativePath": "metadata/licenses/libs-back-COPYING.LIB.txt"
+        "stageRelativePath": "metadata/licenses/libs-back-COPYING.LIB.txt",
+        "libraries": ["libgnustep-back-*"]
       },
       {
         "name": "GNUstep CoreBase (GPL text)",
@@ -240,7 +264,8 @@
         "version": "e5983493d5ddf9c5b7e562f166855d9517a3f179",
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/gnustep/libs-corebase",
-        "stageRelativePath": "metadata/licenses/libs-corebase-COPYING.LIB.txt"
+        "stageRelativePath": "metadata/licenses/libs-corebase-COPYING.LIB.txt",
+        "libraries": ["libgnustep-corebase.so*"]
       },
       {
         "name": "AppImage type-2 runtime",
@@ -296,7 +321,8 @@
         "version": "0.14.3 (924e2005)",
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/danjboyd/gnustep-trellis",
-        "stageRelativePath": "metadata/licenses/trellis-COPYING.LIB.txt"
+        "stageRelativePath": "metadata/licenses/trellis-COPYING.LIB.txt",
+        "libraries": ["libTrellis.so*", "libTrellisEngine.so*"]
       },
       {
         "name": "Third-party notices",

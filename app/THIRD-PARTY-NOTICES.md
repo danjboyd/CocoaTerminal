@@ -25,7 +25,7 @@ commit named, because the toolchain installs none.
 | GNUstep Back, and the tool gpbs | libs-back bf3b3ced525f08415a20d109f05be1f91492414c | LGPL-2.1-or-later (library), GPL (tool) | libs-back-COPYING.LIB.txt, libs-back-COPYING.txt |
 | GNUstep CoreBase (in the toolchain's Local/Library) | libs-corebase e5983493d5ddf9c5b7e562f166855d9517a3f179 | LGPL-2.1-or-later | libs-corebase-COPYING.LIB.txt, libs-corebase-COPYING.txt |
 | libvterm | Debian libvterm0 0.3.3-3+b1 | MIT | libvterm-copyright.txt |
-| Trellis (libTrellis, libTrellisEngine: the Preferences window's layout) | gnustep-trellis v0.14.2, cbc532b7 | LGPL-2.1-or-later | trellis-COPYING.LIB.txt |
+| Trellis (libTrellis, libTrellisEngine: the Preferences window's layout) | gnustep-trellis v0.14.3, 924e2005 | LGPL-2.1-or-later | trellis-COPYING.LIB.txt |
 | gnustep-window-tabbing (window tabs under themes without their own; compiled into the app, source in third_party/gnustep-window-tabbing) | gnustep-window-tabbing 800adc6 | LGPL-2.1-or-later | LGPL-2.1, as CocoaTerminal's own licence text (third_party/gnustep-window-tabbing/LICENSE in the source) |
 | Window themes in the AppImage: Adwaita, Cromatica and WinUI (WinUI when it builds) | built by gnustep-packager from the commits in the manifest's themeInputs | LGPL-2.1-or-later; Cromatica Sans font OFL-1.1 | in each theme's folder, as the packager stages them |
 | WinUI window theme in the Windows installer | plugins-themes-winuitheme 0.1.0-alpha17, 2a2101af | LGPL-2.1-or-later | metadata/licenses/windows/theme-WinUITheme/COPYING.LIB |

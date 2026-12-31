@@ -22,7 +22,7 @@ All built for one MSYS2 CLANG64 root (gnustep-base 1.32, gnustep-gui and gnustep
 | --- | --- | --- |
 | The CLANG64 root | `COT_CLANG64`, `COT_PACMAN_LOCAL`; `GP_GNUSTEP_CLI_ROOT` for the packager | the toolchain, and its pacman database to map files to packages |
 | Licence texts MSYS2 doesn't install | `COT_WIN_EXTRA_LICENSES` | `<package>-<version>-<file>.txt`, from each package's upstream source release |
-| Trellis v0.14.2 | `COT_TRELLIS` | `bin/Trellis-0.dll`, `bin/TrellisEngine-0.dll`, `COPYING.LIB` |
+| Trellis v0.14.3 | `COT_TRELLIS` | `bin/Trellis-0.dll`, `bin/TrellisEngine-0.dll`, `COPYING.LIB` |
 | Window themes | `COT_THEMES` | one folder per theme: `<Name>.theme`, `licenses/`, `COMMIT` |
 
 The WinUI theme is pinned at 0.1.0-alpha17 (2a2101af): the version in its notice in `package.manifest.json`.
@@ -53,7 +53,7 @@ MSI, as of v0.1.31:
   - gnustep-base, gnustep-gui, gnustep-back, libobjc2 and libdispatch. These are stock MSYS2 packages and their
     sources are on repo.msys2.org, but the script takes any GNUstep package from a toolchain root to be a custom
     build.
-  - Trellis: the v0.14.2 tag of github.com/danjboyd/gnustep-trellis.
+  - Trellis: the v0.14.3 tag of github.com/danjboyd/gnustep-trellis.
   - The WinUI theme: the 0.1.0-alpha17 tag of github.com/danjboyd/plugins-themes-winuitheme.
   - CocoaTerminal itself, with the window tabbing module (`third_party/gnustep-window-tabbing`): this repository at
     the release's commit.

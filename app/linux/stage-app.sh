@@ -4,12 +4,14 @@
 # repo root after app/linux/build-app.sh. Usage: app/linux/stage-app.sh <stage dir, from the repo root: dist/stage>
 #
 # GNUSTEP_TOOLCHAIN_ROOT is the GNUstep toolchain root holding Local/Library and Local/Tools (required).
-# COT_NOTICES_DIR is a folder of licence texts for the bundled parts the toolchain ships none for (required). It must
-# hold every file in app/linux/notices.txt, taken from the exact source commits that file names; every *.txt in it is
-# copied into metadata/licenses. The toolchain installs no COPYING or LICENSE files, so these can't come from it.
-# Only libobjc, libBlocksRuntime, libdispatch and libvterm are copied into runtime/lib; the system's other libraries
-# (cairo, X11, ICU, fontconfig, libstdc++ and so on) are left to the machine the AppImage runs on, and libtiff and
-# libjbig (jbigkit, GPL-2.0) may not be in the stage at all.
+# COT_NOTICES_DIR is a folder of licence texts for the bundled parts the toolchain ships none for (default:
+# app/linux/licences). It must hold every file in app/linux/notices.txt, taken from the exact source commits that file
+# names; every *.txt in it is copied into metadata/licenses. The toolchain installs no COPYING or LICENSE files, so
+# these can't come from it.
+# Every library the staged programs need is copied into runtime/lib, except the ones host_library() names: the C and
+# C++ runtimes. OpenGL (libEGL, libGL) comes from the host too, but it is only loaded at run time, never linked. Each
+# system library must belong to a Debian or Ubuntu package that has its licence file installed: gnustep-packager puts
+# those texts in the package, and its provenance file names the exact source of each library.
 #
 # Fails closed: it refuses a stage left by an earlier run, every copy is checked, every licence notice the manifest
 # lists is required, and the finished stage is checked before it is handed on. Records for the run's log (the
@@ -17,7 +19,7 @@
 set -eu
 stage=${1:?usage: stage-app.sh <stage dir>}
 root=${GNUSTEP_TOOLCHAIN_ROOT:?set GNUSTEP_TOOLCHAIN_ROOT to the toolchain root (holding Local/Library)}
-notices=${COT_NOTICES_DIR:?set COT_NOTICES_DIR to the folder of licence texts listed in app/linux/notices.txt}
+notices=${COT_NOTICES_DIR:-$(dirname "$0")/licences}
 # libvterm's copyright file: Debian's, from the libvterm0 package the build linked against (settable, for a builder
 # that unpacks the package instead of installing it).
 vterm_copyright=${COT_LIBVTERM_COPYRIGHT:-/usr/share/doc/libvterm0/copyright}
@@ -26,7 +28,7 @@ tabbing=build-appimage/CocoaTerminalWindowTabbing.so  # window tabs for themes w
 here=$(dirname "$0")
 
 fail() { echo "stage-app.sh: $*" >&2; exit 1; }
-for tool in ldd awk find sort sha256sum strip; do
+for tool in ldd awk find sort sha256sum strip od readlink dpkg-query; do
   command -v "$tool" >/dev/null 2>&1 || fail "$tool not found on PATH"
 done
 [ -x "$exe" ] || fail "$exe missing; run app/linux/build-app.sh first"
@@ -80,19 +82,77 @@ for tool in gdnc gpbs make_services; do
   cp "$root/Local/Tools/$tool" "$stage/runtime/System/Tools/$tool"
 done
 
-# The four libraries GNUstep and the app need beyond the system's, as the loader resolves them for this build.
-copy_lib() {  # copy_lib <soname prefix> <required: yes|no>
-  path=$(ldd "$exe" | awk -v p="$1" 'index($1, p) == 1 { print $3; exit }')
-  if [ -z "$path" ] || [ ! -f "$path" ]; then
-    [ "$2" = no ] && { echo "stage-app.sh: $1 not linked; skipped"; return 0; }
-    fail "$1 not found in ldd $exe"
-  fi
-  cp -L "$path" "$stage/runtime/lib/$(basename "$path")"
+# What stays with the host. The C runtime must match the host's loader. The C++ runtime must be at least as new as the
+# host's OpenGL driver wants, and the driver is loaded into this process: a bundled one that is older than the host's
+# stops the driver from loading. backends.appimage.validation.allowedSystemLibraries in the manifest is the same list.
+host_library() {
+  case "$1" in
+    ld-linux-*|libc.so.*|libm.so.*|libresolv.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libutil.so.*) return 0 ;;
+    libstdc++.so.*|libgcc_s.so.*) return 0 ;;
+  esac
+  return 1
 }
-copy_lib libobjc yes
-copy_lib libdispatch yes
-copy_lib libvterm yes
-copy_lib libBlocksRuntime no  # part of libdispatch in some builds
+
+# The package a system library belongs to, or nothing. /lib is a link to /usr/lib, and dpkg may know either path.
+library_package() {
+  for candidate in "$1" "$(readlink -f "$1")" "/usr$1" "/usr$(readlink -f "$1")" "${1#/usr}" "$(readlink -f "$1" | sed 's,^/usr,,')"; do
+    owner=$(dpkg-query -S "$candidate" 2>/dev/null | head -n 1 | sed 's/:.*//')
+    if [ -n "$owner" ]; then
+      printf '%s\n' "$owner"
+      return 0
+    fi
+  done
+}
+
+# Every library the app, GNUstep, its bundles and its helper programs need, as the loader resolves them for this build,
+# and what the window themes need, which gnustep-packager builds after this script: Adwaita links GLib's gio.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+find "$stage" -type f | while IFS= read -r file; do
+  [ "$(od -An -tx1 -N4 "$file" | tr -d ' ')" = 7f454c46 ] && printf '%s\n' "$file"
+done >"$work/elf" || :
+[ -s "$work/elf" ] || fail "no programs in the stage"
+gio=$(ldconfig -p 2>/dev/null | awk '$1 == "libgio-2.0.so.0" && /x86-64/ { print $NF; exit }')
+[ -n "$gio" ] || fail "libgio-2.0.so.0 not found (install libglib2.0-dev; the Adwaita theme needs it)"
+printf '%s\n' "$gio" >>"$work/elf"
+gmodule=$(ldconfig -p 2>/dev/null | awk '$1 == "libgmodule-2.0.so.0" && /x86-64/ { print $NF; exit }')
+[ -z "$gmodule" ] || printf '%s\n' "$gmodule" >>"$work/elf"
+printf 'libgio-2.0.so.0 %s\n' "$gio" >"$work/needed"
+[ -z "$gmodule" ] || printf 'libgmodule-2.0.so.0 %s\n' "$gmodule" >>"$work/needed"
+while IFS= read -r file; do
+  LD_LIBRARY_PATH="$PWD/$stage/runtime/System/Library/Libraries${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$file" >"$work/ldd" 2>&1 ||
+    fail "ldd $file failed: $(cat "$work/ldd")"
+  if grep -q 'not found' "$work/ldd"; then
+    fail "$file needs a library this machine lacks: $(grep 'not found' "$work/ldd")"
+  fi
+  awk '$2 == "=>" && $3 ~ /^\// { print $1, $3 }' "$work/ldd" >>"$work/needed"
+done <"$work/elf"
+sort -u "$work/needed" >"$work/libraries"
+echo "stage-app.sh: libraries (name, where from)"
+while read -r name path; do
+  case "$path" in "$PWD/$stage"/*) continue ;; esac
+  if host_library "$name"; then
+    echo "  $name: left to the host"
+    continue
+  fi
+  if [ -e "$stage/runtime/lib/$name" ]; then
+    cmp -s "$path" "$stage/runtime/lib/$name" || fail "two different copies of $name are in use ($path)"
+    continue
+  fi
+  real=$(readlink -f "$path")
+  case "$real" in
+    "$(readlink -f "$root")"/*) echo "  $name: the GNUstep toolchain" ;;
+    *)
+      package=$(library_package "$path")
+      [ -n "$package" ] || fail "$path belongs to no installed package, so its licence and source aren't known"
+      if [ "$name" != libvterm.so.0 ] || [ -z "${COT_LIBVTERM_COPYRIGHT:-}" ]; then
+        [ -s "/usr/share/doc/$package/copyright" ] || fail "$package (for $name) has no licence file installed"
+      fi
+      echo "  $name: $package $(dpkg-query -W -f '${Version}, source ${source:Package} ${source:Version}' "$package")"
+      ;;
+  esac
+  cp -L "$path" "$stage/runtime/lib/$name"
+done <"$work/libraries"
 
 # The icon, and every licence text: CocoaTerminal's own, libvterm's (Debian's copyright file), the texts from
 # COT_NOTICES_DIR (libobjc2, libdispatch, GNUstep base, gui and back, whose licences also cover the helper programs,
@@ -108,11 +168,6 @@ cp COPYING.LESSER "$stage/metadata/licenses/CocoaTerminal-LGPL-2.1.txt"
 [ -s "$vterm_copyright" ] || fail "$vterm_copyright not found (set COT_LIBVTERM_COPYRIGHT to libvterm0's copyright file)"
 cp "$vterm_copyright" "$stage/metadata/licenses/libvterm-copyright.txt"
 
-# Nothing from the system's tiff/jbig may be in the stage.
-if find "$stage" \( -name 'libjbig*' -o -name 'libtiff*' \) | grep -q .; then
-  fail "libjbig or libtiff found in the stage; refusing"
-fi
-
 # The finished stage: every file the manifest relies on is there and not empty.
 for path in app/CocoaTerminal.app/CocoaTerminal app/CocoaTerminal.app/CocoaTerminalWindowTabbing.so \
     app/CocoaTerminal.app/Resources/Info-gnustep.plist \
@@ -127,8 +182,11 @@ done
 for path in runtime/System/Library/Fonts runtime/System/Library/Libraries/pkgconfig; do
   [ ! -e "$stage/$path" ] || fail "$path is in the stage; it isn't meant to be"
 done
-for lib in libobjc libdispatch libvterm; do
+for lib in libobjc libdispatch libvterm libicuuc libcairo libX11 libgio-2.0; do
   find "$stage/runtime/lib" -name "$lib*" | grep -q . || fail "the stage lacks $lib in runtime/lib"
+done
+for file in "$stage"/runtime/lib/*; do
+  ! host_library "$(basename "$file")" || fail "$file is meant to stay with the host"
 done
 
 # For the run's log: the executable's closure and every staged file with its checksum, paths relative to the stage.

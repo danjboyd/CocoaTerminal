@@ -1,6 +1,6 @@
-# Builds CocoaTerminal's Windows MSI the way a release will: on a clean runner, from pinned sources, with
-# gnustep-packager. Run by hand only, and it publishes nothing: the MSI itself is not uploaded, only its SHA-256, the
-# list of staged files and the packager's diagnostics, so the build can be compared with others.
+# Builds CocoaTerminal's Windows MSI and Linux AppImage the way a release will: on clean runners, from pinned sources,
+# with gnustep-packager. Run by hand only, and it publishes nothing: the packages themselves are not uploaded, only
+# their SHA-256, the list of staged files and the packager's diagnostics, so the builds can be compared with others.
 #
 # The pins below match app/windows/package.manifest.json's notices; stage-msi.py refuses a theme whose commit differs.
 name: Release build (dry run)
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   # While this job is being written: a manual run needs the file on the default branch. Removed before merging.
   push:
-    branches: [release-job]
+    branches: [release-job, appimage-job]
 
 permissions:
   contents: read
@@ -22,10 +22,14 @@ env:
   # gnustep-packager's own pin for WiX 3.11 (backends/msi/lib/msi.ps1).
   WIX_URL: https://github.com/wixtoolset/wix3/releases/download/wix3112rtm/wix311-binaries.zip
   WIX_SHA256: 2c1888d5d1dba377fc7fa14444cf556963747ff9a0a289a3599cf09da03b9e2e
+  # The GNUstep toolchain for the AppImage, with gnustep-cli-new's patch layer. notices.txt names its commits.
+  GNUSTEP_CLI_RELEASE: https://github.com/danjboyd/gnustep-cli-new/releases/download/v0.1.16
+  GNUSTEP_CLI_BOOTSTRAP_SHA256: 024577dc2e0bf95970196d840c94dc60b8e37e1e3528097719fb5e612ecfd8b5
 
 jobs:
   msi:
     name: Windows MSI
+    if: github.ref_name != 'appimage-job'  # Removed with the push trigger.
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -125,6 +129,131 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: msi-report
+          path: ${{ runner.temp }}/report
+          if-no-files-found: warn
+          retention-days: 7
+
+  # Ubuntu 24.04 is the oldest system the AppImage runs on: it needs that C library (2.39) or a newer one.
+  appimage:
+    name: Linux AppImage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GP_GNUSTEP_CLI_ROOT: /home/runner/gnustep-toolchain
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang lld cmake ninja-build make pkg-config git file patchelf squashfs-tools desktop-file-utils zsync \
+            xvfb xauth x11-utils dbus dbus-x11 imagemagick fontconfig fonts-dejavu-core fonts-dejavu-mono \
+            libvterm-dev libegl-dev libgl-dev libglib2.0-dev \
+            libffi-dev libxml2-dev libxslt1-dev libgnutls28-dev libicu-dev libcurl4-gnutls-dev zlib1g-dev \
+            libcairo2-dev libfreetype-dev libfontconfig-dev libjpeg-dev libtiff-dev libpng-dev \
+            libavahi-client-dev libavahi-common-dev \
+            libx11-dev libxt-dev libxft-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxmu-dev
+
+      - name: gnustep-packager
+        run: git clone -q --depth 1 -b "$PACKAGER_TAG" https://github.com/danjboyd/gnustep-packager.git "$RUNNER_TEMP/gnustep-packager"
+
+      - name: GNUstep toolchain
+        env:
+          GP_GNUSTEP_CLI_MANIFEST_URL: ${{ env.GNUSTEP_CLI_RELEASE }}/release-manifest.json
+          GP_GNUSTEP_CLI_BOOTSTRAP_URL: ${{ env.GNUSTEP_CLI_RELEASE }}/gnustep-bootstrap.sh
+          GP_GNUSTEP_CLI_BOOTSTRAP_SHA256: ${{ env.GNUSTEP_CLI_BOOTSTRAP_SHA256 }}
+          GP_GNUSTEP_CLI_LOG_ROOT: ${{ runner.temp }}/report/toolchain
+          GP_GNUSTEP_CLI_SMOKE_ROOT: ${{ runner.temp }}/toolchain-smoke
+          GP_TOOLCHAIN_VARIANT: patched
+        run: |
+          "$RUNNER_TEMP/gnustep-packager/scripts/ci/gnustep-cli-new-bootstrap-smoke.sh"
+          T="$GP_GNUSTEP_CLI_ROOT"
+          test -s "$T/System/Library/Makefiles/GNUstep.sh"
+          # Every commit notices.txt gives a licence text for is the one this toolchain was built from.
+          for name in libobjc2 libdispatch libs-base libs-gui libs-back libs-corebase; do
+            commit=$(sed -n "s/^$name-[^ ]* .* \([0-9a-f]\{40\}\) .*/\1/p" app/linux/notices.txt | sort -u)
+            [ -n "$commit" ] && grep -q "$commit" "$T/source-lock.json" ||
+              { echo "$name in the toolchain isn't $commit (app/linux/notices.txt)"; exit 1; }
+          done
+          {
+            echo "GNUSTEP_SH=$T/System/Library/Makefiles/GNUstep.sh"
+            echo "GNUSTEP_TOOLCHAIN_ROOT=$T"
+            echo "PKG_CONFIG_PATH=$T/Local/Library/Libraries/pkgconfig:$T/System/Library/Libraries/pkgconfig:$T/lib/pkgconfig"
+            echo "LD_LIBRARY_PATH=$T/lib:$T/Local/Library/Libraries"
+          } >>"$GITHUB_ENV"
+          printf '%s\n' "$T/bin" "$T/Tools" "$T/System/Tools" "$T/Local/Tools" >>"$GITHUB_PATH"
+
+      - name: Trellis
+        run: |
+          set +u; . "$GNUSTEP_SH"
+          git clone -q --depth 1 -b "$TRELLIS_TAG" https://github.com/danjboyd/gnustep-trellis.git "$RUNNER_TEMP/trellis"
+          cmp "$RUNNER_TEMP/trellis/COPYING.LIB" app/linux/licences/trellis-COPYING.LIB.txt
+          cd "$RUNNER_TEMP/trellis"
+          make -j"$(nproc)" hot_reload=no
+          make install hot_reload=no
+
+      # manifest-check first: it stops on a mistake in the manifest before anything is built.
+      - name: Package
+        shell: pwsh
+        run: |
+          $manifest = 'app/linux/package.manifest.json'
+          $tool = "$env:RUNNER_TEMP/gnustep-packager/scripts"
+          pwsh -NoProfile -File "$tool/gnustep-packager.ps1" -Command manifest-check -Manifest $manifest
+          if ($LASTEXITCODE -ne 0) { throw "manifest-check failed ($LASTEXITCODE)" }
+          xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- pwsh -NoProfile -File "$tool/run-packaging-pipeline.ps1" `
+            -Manifest $manifest -Backend appimage -SkipHostPreflight -RunSmoke
+          if ($LASTEXITCODE -ne 0) { throw "packaging failed ($LASTEXITCODE)" }
+          if (@(Get-ChildItem dist/packages/*.AppImage).Count -ne 1) { throw 'expected one AppImage in dist/packages' }
+
+      # On systems with no GNUstep, twice each: as they come, where the app draws with Cairo; then with Mesa and OpenGL
+      # asked for, where the system's driver has to load beside the bundled libraries. The app names the renderer it got.
+      - name: Start it on clean systems
+        run: |
+          smoke="$RUNNER_TEMP/gnustep-packager/scripts/ci/appimage-clean-smoke.sh"
+          report="$RUNNER_TEMP/report/clean-smoke.txt"; mkdir -p "$RUNNER_TEMP/report"; status=0
+          set -o pipefail
+          check() {  # check <image> <Mesa packages>
+            "$smoke" dist/packages/*.AppImage "$1" 2>&1 | tee -a "$report" || status=1
+            GP_CLEAN_SMOKE_PACKAGES="$2" GP_CLEAN_SMOKE_ENV="COCOATERMINAL_RENDERER=opengl COCOATERMINAL_PERF_LOG=1" \
+              "$smoke" dist/packages/*.AppImage "$1" 2>&1 | tee "$RUNNER_TEMP/gl.txt" || status=1
+            cat "$RUNNER_TEMP/gl.txt" >>"$report"
+            if ! grep -F '[CocoaTerminal] renderer:' "$RUNNER_TEMP/gl.txt" || grep -F 'drawing with Cairo' "$RUNNER_TEMP/gl.txt"; then
+              echo "$1: the app didn't draw with OpenGL" | tee -a "$report"; status=1
+            fi
+          }
+          check ubuntu:24.04 "libegl1 libgl1 libegl-mesa0 libglx-mesa0 libgl1-mesa-dri"
+          check debian:trixie "libegl1 libgl1 libegl-mesa0 libglx-mesa0 libgl1-mesa-dri"
+          check fedora:42 "mesa-libEGL mesa-libGL mesa-dri-drivers"
+          exit "$status"
+
+      # The source of every bundled library, as a release needs it. The archive isn't kept, only its list.
+      - name: Sources
+        shell: pwsh
+        run: |
+          $provenance = @(Get-ChildItem dist/packages/*.provenance.json).FullName
+          & "$env:RUNNER_TEMP/gnustep-packager/scripts/collect-sources.ps1" -Provenance $provenance `
+            -OutputPath "$env:RUNNER_TEMP/sources/CocoaTerminal-sources.tar" -AllowMissing
+          $out = "$env:RUNNER_TEMP/report"; New-Item -ItemType Directory -Force $out | Out-Null
+          tar -xf "$env:RUNNER_TEMP/sources/CocoaTerminal-sources.tar" -C "$env:RUNNER_TEMP/sources"
+          Copy-Item (Get-ChildItem -Recurse "$env:RUNNER_TEMP/sources" -Filter SOURCES.md | Select-Object -First 1) $out
+
+      - name: Report
+        if: ${{ !cancelled() }}
+        run: |
+          out="$RUNNER_TEMP/report"; mkdir -p "$out"
+          (cd dist/packages && sha256sum ./*.AppImage) | tee "$out/appimage.sha256" || true
+          (cd dist/stage && find . -type f | sort) >"$out/stage-files.txt" || true
+          cp dist/packages/*.diagnostics.txt dist/packages/*.metadata.json dist/packages/*.provenance.json "$out/" || true
+          cp -r dist/logs "$out/logs" || true
+          cp "$GP_GNUSTEP_CLI_ROOT/source-lock.json" "$out/" || true
+
+      # The report only: the AppImage isn't uploaded, as nothing is published before a release.
+      - name: Keep the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: appimage-report
           path: ${{ runner.temp }}/report
           if-no-files-found: warn
           retention-days: 7

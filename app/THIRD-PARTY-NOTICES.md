@@ -24,7 +24,7 @@ commit named, because the toolchain installs none.
 | GNUstep GUI | libs-gui 7892137bdedd007eba8425f766e41481ddb4fda6 | LGPL-2.1-or-later | libs-gui-COPYING.LIB.txt, libs-gui-COPYING.txt |
 | GNUstep Back, and the tool gpbs | libs-back bf3b3ced525f08415a20d109f05be1f91492414c | LGPL-2.1-or-later (library), GPL (tool) | libs-back-COPYING.LIB.txt, libs-back-COPYING.txt |
 | GNUstep CoreBase (in the toolchain's Local/Library) | libs-corebase e5983493d5ddf9c5b7e562f166855d9517a3f179 | LGPL-2.1-or-later | libs-corebase-COPYING.LIB.txt, libs-corebase-COPYING.txt |
-| libvterm | Debian libvterm0 0.3.3-3+b1 | MIT | libvterm-copyright.txt |
+| libvterm | Ubuntu 24.04 libvterm0 0.3.3-2build1 | MIT | libvterm-copyright.txt |
 | Trellis (libTrellis, libTrellisEngine: the Preferences window's layout) | gnustep-trellis v0.14.3, 924e2005 | LGPL-2.1-or-later | trellis-COPYING.LIB.txt |
 | gnustep-window-tabbing (window tabs under themes without their own; compiled into the app, source in third_party/gnustep-window-tabbing) | gnustep-window-tabbing 800adc6 | LGPL-2.1-or-later | LGPL-2.1, as CocoaTerminal's own licence text (third_party/gnustep-window-tabbing/LICENSE in the source) |
 | Window themes in the AppImage: Adwaita, Cromatica and WinUI (WinUI when it builds) | built by gnustep-packager from the commits in the manifest's themeInputs | LGPL-2.1-or-later; Cromatica Sans font OFL-1.1 | in each theme's folder, as the packager stages them |
@@ -32,9 +32,14 @@ commit named, because the toolchain installs none.
 | AppImage type-2 runtime (the launcher) | embedded by appimagetool 1.9.1 | MIT | appimage-runtime-LICENSE.txt |
 | In the launcher: libfuse, squashfuse, zlib | as embedded by appimagetool 1.9.1 | LGPL-2.1, BSD, Zlib | launcher-libfuse-LGPL2.txt, launcher-squashfuse-LICENSE.txt, launcher-zlib-LICENSE.txt |
 | In the launcher: zstd, mimalloc, musl | versions inferred, not confirmed | BSD-3-Clause, MIT, MIT | launcher-libzstd-LICENSE.txt, launcher-mimalloc-LICENSE.txt, launcher-musl-COPYRIGHT.txt |
+| DejaVu Sans and DejaVu Sans Mono fonts | Ubuntu 24.04 fonts-dejavu-core and fonts-dejavu-mono | Bitstream Vera; DejaVu changes public domain | fonts/DejaVu.txt |
+| The other system libraries (cairo, X11, ICU, fontconfig, GLib, TLS, image formats and so on) | Ubuntu 24.04's packages, unchanged; the exact versions are in the build's provenance file | as each package's file states | beside these texts, one per package, as gnustep-packager adds them |
 
-The system's other libraries (cairo, X11, ICU, fontconfig, the C++ runtime and so on) are not bundled. The
-AppImage uses the copies installed on the machine it runs on.
+The C and C++ runtimes and the OpenGL drivers are not bundled. The AppImage uses the ones installed on the machine it
+runs on.
+
+libtiff brings in jbigkit (libjbig). Its source files allow the GPL version 2 or any later version, so it can be used
+under version 3, which is compatible with the Apache-2.0 licence of libdispatch.
 
 ## Windows MSI
 

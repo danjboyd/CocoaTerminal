@@ -30,6 +30,9 @@
 #import "COTAppConfigStore.h"
 #import "COTAppDelegate.h"
 #import "COTTerminalWindowController.h"
+#if defined(COCOATERMINAL_WINDOW_TABBING)
+#import "COTWindowTabbingLoader.h"
+#endif
 
 #include <cstdio>
 #include <algorithm>
@@ -490,6 +493,20 @@ static const NSUInteger kMenuModifiers =
   [self performSelector:@selector(runCases) withObject:nil afterDelay:0.1];
 }
 
+// Window tabbing's state, asked by selector: the methods come from the theme or the module at run time. A window's tab
+// group's windows in tab order (nil at one tab, as Apple's -tabbedWindows), and the group's shown window.
+static NSArray *TabbedWindows(NSWindow *window) {
+  SEL tabbed = NSSelectorFromString(@"tabbedWindows");
+  return [window respondsToSelector:tabbed] ? [window performSelector:tabbed] : nil;
+}
+
+static NSWindow *ShownTab(NSWindow *window) {
+  SEL group = NSSelectorFromString(@"tabGroup");
+  id tabGroup = [window respondsToSelector:group] ? [window performSelector:group] : nil;
+  SEL selected = NSSelectorFromString(@"selectedWindow");
+  return [tabGroup respondsToSelector:selected] ? [tabGroup performSelector:selected] : nil;
+}
+
 // Each window's shell pid, as the shell reported it. Reading /proc/$$/winpid in MSYS2 gives the Windows process id
 // (its exec starts a new Windows process, so this is asked of the interactive shell itself, after its first prompt).
 static unsigned long ReportedPid(COTTerminalView *view) {
@@ -683,10 +700,55 @@ static unsigned long ReportedPid(COTTerminalView *view) {
          [NSString stringWithFormat:@"unchanged=%d want %@ error=%@", unchanged, badLine, error]);
   }
 
-  // L13: tabs (app/TABS-DESIGN.md). New Tab from the menu action, then from its shortcut: three tabs, three shells, the
-  // strip shown. Previous Tab changes the shown tab; "exit" in it closes only that tab; Close Tab closes the shown one;
-  // the window stays with its first tab, whose shell never stopped, and the strip goes again at one tab.
-  {
+  // L13: tabs (app/TABS-DESIGN.md), in whichever form this run has: window tabbing (the shared code, from the theme or
+  // the module beside the executable), where each tab is a window of its own in the first window's tab group, or the
+  // app's own strip (COCOATERMINAL_TABS=strip). New Tab from the menu action, then from its shortcut: three tabs, in
+  // order, three shells, the bar shown. Previous Tab changes the shown tab; "exit" in it closes only that tab and shows
+  // its right neighbour; Close Tab closes the shown one; the window stays with its first tab, whose shell never stopped,
+  // and the bar goes again at one tab.
+  if ([COTTerminalWindowController usesWindowTabbing]) {
+    NSWindow *firstWindow = [first window];
+    NSUInteger before = [windows count];
+    BOOL oneTab = TabbedWindows(firstWindow) == nil;
+    [firstWindow makeKeyAndOrderFront:nil];
+    [NSApp sendAction:@selector(newTab:) to:first from:nil];
+    BOOL byMenu = [windows count] == before + 1 && [TabbedWindows(firstWindow) count] == 2;
+    COTTerminalWindowController *b = byMenu ? [windows lastObject] : nil;
+    unsigned long pidB = b ? [self waitForShell:b limit:20] : 0;
+    // The shortcut in the new tab's window, as a user presses it there: the next tab goes to its right.
+    [[b window] makeKeyAndOrderFront:nil];
+    Key(b ? [b window] : firstWindow, @"T", @"t", kMenuModifiers);
+    BOOL byKey = WaitFor(5, ^BOOL { return [windows count] == before + 2; });
+    COTTerminalWindowController *c = byKey ? [windows lastObject] : nil;
+    unsigned long pidC = c ? [self waitForShell:c limit:20] : 0;
+    NSArray *order = TabbedWindows(firstWindow);
+    BOOL inOrder = b && c && [order count] == 3 && [order objectAtIndex:0] == firstWindow &&
+                   [order objectAtIndex:1] == [b window] && [order objectAtIndex:2] == [c window];
+    BOOL shownC = ShownTab(firstWindow) == [c window];
+    [[c window] makeKeyAndOrderFront:nil];
+    [NSApp sendAction:@selector(selectPreviousTab:) to:nil from:nil];
+    BOOL switched = WaitFor(2, ^BOOL { return ShownTab(firstWindow) == [b window]; });
+    Type([b terminalView], @"exit\r");
+    BOOL exitClosedTab = WaitFor(10, ^BOOL {
+      return [windows count] == before + 1 && [TabbedWindows(firstWindow) count] == 2;
+    });
+    BOOL showsC = ShownTab(firstWindow) == [c window];
+    // Its shortcut in the shown tab's window: closes that tab, not the group.
+    [[c window] makeKeyAndOrderFront:nil];
+    Key(c ? [c window] : firstWindow, @"W", @"w", kMenuModifiers);
+    BOOL closeTab = WaitFor(5, ^BOOL { return [windows count] == before && TabbedWindows(firstWindow) == nil; }) &&
+                    [windows indexOfObjectIdenticalTo:first] != NSNotFound;
+    BOOL ended = WaitFor(5, ^BOOL { return (pidB == 0 || !ProcessAlive(pidB)) && (pidC == 0 || !ProcessAlive(pidC)); });
+    BOOL backToFirst = ProcessAlive(firstPid) && [[[first terminalView] session] isRunning] && [firstWindow isVisible] &&
+                       [windows indexOfObjectIdenticalTo:first] != NSNotFound;
+    Case("L13", oneTab && byMenu && byKey && pidB && pidC && pidB != pidC && inOrder && shownC && switched &&
+                    exitClosedTab && showsC && closeTab && ended && backToFirst,
+         [NSString stringWithFormat:@"tabs=window-tabbing one-tab=%d menu=%d key=%d pids %lu %lu in-order=%d "
+                                    @"shown-new=%d switched=%d exit-closed-tab=%d shows-right-neighbour=%d close-tab=%d "
+                                    @"shells-ended=%d back-to-first=%d",
+                                    oneTab, byMenu, byKey, pidB, pidC, inOrder, shownC, switched, exitClosedTab, showsC,
+                                    closeTab, ended, backToFirst]);
+  } else {
     BOOL oneTabNoStrip = [first tabCount] == 1 && ![first isTabStripVisible];
     COTTerminalView *firstView = [first terminalView];  // its pid line may have scrolled off by now: compare the view
     [[first window] makeKeyAndOrderFront:nil];
@@ -715,7 +777,8 @@ static unsigned long ReportedPid(COTTerminalView *view) {
                        [windows indexOfObjectIdenticalTo:first] != NSNotFound;
     Case("L13", oneTabNoStrip && byMenu && byKey && pidB && pidC && pidB != pidC && strip && switched && exitClosedTab &&
                     showsC && closeTab && ended && backToFirst,
-         [NSString stringWithFormat:@"one-tab-no-strip=%d menu=%d key=%d pids %lu %lu strip=%d switched=%d exit-closed-tab=%d "
+         [NSString stringWithFormat:@"tabs=strip one-tab-no-strip=%d menu=%d key=%d pids %lu %lu strip=%d switched=%d "
+                                    @"exit-closed-tab=%d "
                                     @"shows-right-neighbour=%d close-tab=%d shells-ended=%d back-to-first=%d",
                                     oneTabNoStrip, byMenu, byKey, pidB, pidC, strip, switched, exitClosedTab, showsC,
                                     closeTab, ended, backToFirst]);
@@ -847,6 +910,9 @@ int main(int argc, const char *argv[]) {
   method_setImplementation(m, (IMP)SelfTestConfigPath);
 
   NSApplication *app = [NSApplication sharedApplication];
+#if defined(COCOATERMINAL_WINDOW_TABBING)
+  COTLoadWindowTabbing();  // as main.mm does, after the theme is up
+#endif
   COTSelfTestDelegate *delegate = [[COTSelfTestDelegate alloc] init];
   [delegate setConfigPath:configPath shellSection:config];
   [app setDelegate:delegate];

@@ -285,6 +285,7 @@ if(COCOATERMINAL_BUILD_APP)
     target_link_libraries(CocoaTerminalWindowTabbing PRIVATE ${GNUSTEP_GUI_LIBRARIES} gnustep-gui
                           ${COT_OBJC_LIBRARY})
     add_dependencies(CocoaTerminalApp CocoaTerminalWindowTabbing)
+    target_sources(CocoaTerminalApp PRIVATE app/COTWindowTabbingLoader.mm)
     target_compile_definitions(CocoaTerminalApp PRIVATE COCOATERMINAL_WINDOW_TABBING=1)
     if(NOT WIN32)
       target_link_libraries(CocoaTerminalApp PRIVATE ${CMAKE_DL_LIBS})
@@ -486,6 +487,15 @@ if(COCOATERMINAL_BUILD_TESTS)
                    app/COTTerminalWindowController.mm)
     set_target_properties(CocoaTerminalAppSelfTest PROPERTIES LINKER_LANGUAGE OBJCXX)
     target_link_libraries(CocoaTerminalAppSelfTest PRIVATE CocoaTerminalAppCore)
+    # The tabs the app ships with: it loads the same module as the app (both are in the build folder).
+    if(TARGET CocoaTerminalWindowTabbing)
+      add_dependencies(CocoaTerminalAppSelfTest CocoaTerminalWindowTabbing)
+      target_sources(CocoaTerminalAppSelfTest PRIVATE app/COTWindowTabbingLoader.mm)
+      target_compile_definitions(CocoaTerminalAppSelfTest PRIVATE COCOATERMINAL_WINDOW_TABBING=1)
+      if(NOT WIN32)
+        target_link_libraries(CocoaTerminalAppSelfTest PRIVATE ${CMAKE_DL_LIBS})
+      endif()
+    endif()
   endif()
 
   # Local disposable children only (each case has a 5 s alarm); no SSH/GUI/clipboard.

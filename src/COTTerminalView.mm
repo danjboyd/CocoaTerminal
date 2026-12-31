@@ -277,11 +277,13 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
   return YES;
 }
 
+// Focus reports aren't typing: -trySendInput:, which leaves a scrolled-up view (and its selection) where it is.
+// -sendInput: scrolls to the bottom, so opening a menu, which takes the focus, dropped the selection before Copy ran.
 - (BOOL)becomeFirstResponder {
   [self setNeedsDisplay:YES];
   [self performSelector:@selector(updateInputMethodPosition) withObject:nil afterDelay:0];  // once it has the focus
   if ([_session isFocusReportingEnabled]) {
-    [_session sendInput:[@"\033[I" dataUsingEncoding:NSUTF8StringEncoding]];
+    (void)[_session trySendInput:[@"\033[I" dataUsingEncoding:NSUTF8StringEncoding]];
   }
   return YES;
 }
@@ -289,7 +291,7 @@ __attribute__((used)) static void (*const COTTerminalViewParts[])(void) = {
 - (BOOL)resignFirstResponder {
   [self setNeedsDisplay:YES];
   if ([_session isFocusReportingEnabled]) {
-    [_session sendInput:[@"\033[O" dataUsingEncoding:NSUTF8StringEncoding]];
+    (void)[_session trySendInput:[@"\033[O" dataUsingEncoding:NSUTF8StringEncoding]];
   }
   return YES;
 }

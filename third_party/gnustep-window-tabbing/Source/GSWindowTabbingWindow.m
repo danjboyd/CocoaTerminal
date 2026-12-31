@@ -175,21 +175,14 @@ static NSWindow *newTabWindow = nil;
 - (void) addTabbedWindow: (NSWindow *)window
                  ordered: (NSWindowOrderingMode)ordered
 {
-  NSWindowTabGroup *group;
-  NSUInteger index;
-
   if (window == nil || window == self)
     {
       return;
     }
-  group = [self tabGroup];
-  index = [[group windows] indexOfObjectIdenticalTo: self];
-  if (ordered != NSWindowBelow)
-    {
-      index++;
-    }
   GSWindowTabbingStateForWindow(window, YES)->shown = YES;
-  [group insertWindow: window atIndex: index];
+  [[self tabGroup] _insertWindow: window
+                    besideWindow: self
+                           above: ordered != NSWindowBelow];
 }
 
 - (IBAction) selectNextTab: (id)sender

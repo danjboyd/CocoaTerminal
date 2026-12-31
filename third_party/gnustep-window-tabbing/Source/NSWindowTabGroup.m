@@ -352,6 +352,32 @@ GSTabGroupWindowAt(NSArray *windows, NSUInteger index)
   return self;
 }
 
+- (void) _insertWindow: (id)window
+          besideWindow: (id)anchor
+                 above: (BOOL)above
+{
+  NSUInteger index = [self _indexOfWindow: anchor];
+  NSUInteger current = [self _indexOfWindow: window];
+
+  if (window == nil || window == anchor || index == NSNotFound)
+    {
+      return;
+    }
+  if (above)
+    {
+      index++;
+    }
+  /* -insertWindow:atIndex: takes a member's final place (what a dragged
+     tab wants).  The anchor's place counts the window too while it is
+     still before the anchor, so the window ends up one place further on
+     than it should. */
+  if (current != NSNotFound && current < index)
+    {
+      index--;
+    }
+  [self insertWindow: window atIndex: index];
+}
+
 - (void) _windowWillLeave: (id)window
 {
   NSUInteger index = [self _indexOfWindow: window];

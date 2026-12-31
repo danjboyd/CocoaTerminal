@@ -97,6 +97,12 @@ enum
 /* The window leaves the group (closed, or moved to a window of its
    own); if it was selected its neighbour takes its place at its frame. */
 - (void) _windowWillLeave: (id)window;
+/* -[NSWindow addTabbedWindow:ordered:]: the window goes right after
+   (above) or right before the anchor, a member of this group.  A window
+   already in the group moves there. */
+- (void) _insertWindow: (id)window
+          besideWindow: (id)anchor
+                 above: (BOOL)above;
 @end
 
 @interface NSWindowTab (GSWindowTabbingPrivate)

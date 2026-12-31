@@ -9,6 +9,10 @@
 #import "COTAppConfigStore.h"
 #import "COTAppDelegate.h"
 #import "COTConfigLoader.h"
+#if defined(COCOATERMINAL_WINDOW_TABBING)
+#define GSWT_EXPORT extern "C"  // compiled as Objective-C; this file is Objective-C++
+#import "GSWindowTabbing.h"
+#endif
 
 // The config's GNUstep settings, which must be in place before NSApplication loads its theme: gnustep.theme becomes
 // GSTheme and gnustep.menu_style NSMenuInterfaceStyle, both in the volatile argument domain, so nothing is written to
@@ -83,6 +87,15 @@ int main(int argc, const char *argv[]) {
   COTRegisterX11ModifierKeys();
 #endif
   NSApplication *app = [NSApplication sharedApplication];
+#if defined(COCOATERMINAL_WINDOW_TABBING)
+  // After NSApplication, which loads the theme: a theme with its own copy (Adwaita, WinUITheme) has installed it already
+  // and this does nothing; under one without tabs (GNUstep's own) it adds Apple's tabbing API with GSTheme's drawing.
+  // COCOATERMINAL_TABS=strip keeps the app's own strip instead.
+  if (![[[[[NSProcessInfo processInfo] environment] objectForKey:@"COCOATERMINAL_TABS"] lowercaseString]
+        isEqualToString:@"strip"]) {
+    GSWindowTabbingInstall();
+  }
+#endif
   COTAppDelegate *delegate = [[COTAppDelegate alloc] init];
   [app setDelegate:delegate];
   [app run];

@@ -26,6 +26,7 @@ commit named, because the toolchain installs none.
 | GNUstep CoreBase (in the toolchain's Local/Library) | libs-corebase e5983493d5ddf9c5b7e562f166855d9517a3f179 | LGPL-2.1-or-later | libs-corebase-COPYING.LIB.txt, libs-corebase-COPYING.txt |
 | libvterm | Debian libvterm0 0.3.3-3+b1 | MIT | libvterm-copyright.txt |
 | Trellis (libTrellis, libTrellisEngine: the Preferences window's layout) | gnustep-trellis v0.14.0, 90972530 | LGPL-2.1-or-later | trellis-COPYING.LIB.txt |
+| gnustep-window-tabbing (window tabs under themes without their own; compiled into the app, source in third_party/gnustep-window-tabbing) | gnustep-window-tabbing 800adc6 | LGPL-2.1-or-later | LGPL-2.1, as CocoaTerminal's own licence text (third_party/gnustep-window-tabbing/LICENSE in the source) |
 | Window themes Adwaita, Cromatica and WinUI (WinUI when it builds) | built by gnustep-packager from the commits in the manifest's themeInputs | LGPL-2.1-or-later; Cromatica Sans font OFL-1.1 | in each theme's folder, as the packager stages them |
 | AppImage type-2 runtime (the launcher) | embedded by appimagetool 1.9.1 | MIT | appimage-runtime-LICENSE.txt |
 | In the launcher: libfuse, squashfuse, zlib | as embedded by appimagetool 1.9.1 | LGPL-2.1, BSD, Zlib | launcher-libfuse-LGPL2.txt, launcher-squashfuse-LICENSE.txt, launcher-zlib-LICENSE.txt |

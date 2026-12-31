@@ -257,6 +257,22 @@ if(COCOATERMINAL_BUILD_APP)
   add_executable(CocoaTerminalApp WIN32 app/main.mm app/COTAppDelegate.mm app/COTTerminalWindowController.mm)
   set_target_properties(CocoaTerminalApp PROPERTIES LINKER_LANGUAGE OBJCXX OUTPUT_NAME CocoaTerminal)
   target_link_libraries(CocoaTerminalApp PRIVATE CocoaTerminalAppCore)
+  if(NOT APPLE)
+    # Window tabbing (Apple's API) for themes that don't bring it, such as GNUstep's own: see
+    # third_party/gnustep-window-tabbing/VENDORED.md. Manual retain/release code, so no ARC.
+    set(COT_TABBING_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/gnustep-window-tabbing)
+    add_library(CocoaTerminalWindowTabbing STATIC
+      ${COT_TABBING_DIR}/Source/NSWindowTab.m ${COT_TABBING_DIR}/Source/NSWindowTabGroup.m
+      ${COT_TABBING_DIR}/Source/GSWindowTabbingWindow.m ${COT_TABBING_DIR}/Source/GSWindowTabbingDecorationView.m
+      ${COT_TABBING_DIR}/Source/GSWindowTabBarView.m ${COT_TABBING_DIR}/Source/GSWindowTabBarLayout.m
+      ${COT_TABBING_DIR}/Source/GSWindowTabbingTheme.m ${COT_TABBING_DIR}/Source/GSWindowTabbingInstall.m)
+    target_include_directories(CocoaTerminalWindowTabbing PUBLIC ${COT_TABBING_DIR}/Headers
+                               PRIVATE ${COT_TABBING_DIR}/Source)
+    target_compile_options(CocoaTerminalWindowTabbing PRIVATE -Wno-unused-variable -Wno-deprecated-declarations)
+    target_link_libraries(CocoaTerminalWindowTabbing PUBLIC CocoaTerminal::CocoaTerminal)
+    target_link_libraries(CocoaTerminalApp PRIVATE CocoaTerminalWindowTabbing)
+    target_compile_definitions(CocoaTerminalApp PRIVATE COCOATERMINAL_WINDOW_TABBING=1)
+  endif()
 endif()
 
 if(COCOATERMINAL_BUILD_TESTS)

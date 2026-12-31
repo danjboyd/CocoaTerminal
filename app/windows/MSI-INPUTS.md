@@ -1,6 +1,6 @@
 # CocoaTerminal.app on Windows: the MSI inputs
 
-This folder is the app's half of a gnustep-packager (v0.1.32) MSI: the manifest and the stage script. The MSI has
+This folder is the app's half of a gnustep-packager (v0.1.33) MSI: the manifest and the stage script. The MSI has
 been built and packaged from these files, **but no build of it has been installed or run yet**.
 
 ## Files
@@ -13,6 +13,8 @@ been built and packaged from these files, **but no build of it has been installe
   licence texts of every package a shipped file comes from to `metadata/licenses/windows/`, with
   `FILE-PACKAGES.txt` (each runtime file and its package) and `UPSTREAM-LICENSES.txt` (packages whose texts come
   from their upstream source releases). It fails closed: see the docstring.
+- From v0.1.33 the packager also adds its own copies of those upstream texts under `metadata/licenses/runtime/`.
+  They match ours apart from line endings; ours stay, because their folders name the exact package version.
 
 ## Inputs
 

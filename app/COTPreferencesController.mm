@@ -13,7 +13,9 @@
 #import "COTConfigLoader.h"
 #include "COTSettings.h"
 #include "COTPreferencesMarkup.h"
-#include "../src/COTHostEnvironment.h"
+#if !defined(_WIN32)
+#include "../src/COTHostEnvironment.h"  // the AppImage launch contract; built into the library off Windows only
+#endif
 
 #include <string>
 
@@ -387,6 +389,7 @@ static NSArray *COTInstalledThemes(void) {
   NSTask *task = [[NSTask alloc] init];
   [task setLaunchPath:program];
   [task setArguments:@[]];
+#if !defined(_WIN32)
   // The user's own environment, not this process's: under an AppImage that's AppRun's, with paths into the mount that
   // goes away (the same restoration the shells get).
   std::vector<std::string> entries;
@@ -408,6 +411,7 @@ static NSArray *COTInstalledThemes(void) {
       [task setCurrentDirectoryPath:[NSString stringWithUTF8String:host.workingDirectory.c_str()]];
     }
   }
+#endif
   @try {
     [task launch];
   } @catch (NSException *exception) {

@@ -206,22 +206,25 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "packaging failed ($LASTEXITCODE)" }
           if (@(Get-ChildItem dist/packages/*.AppImage).Count -ne 1) { throw 'expected one AppImage in dist/packages' }
 
-      # On systems with no GNUstep: once as they come, then with Mesa, whose OpenGL driver loads beside the bundled
-      # libraries. COCOATERMINAL_RENDERER is left alone, so the app chooses as it does for a user.
+      # On systems with no GNUstep, twice each: as they come, where the app draws with Cairo; then with Mesa and OpenGL
+      # asked for, where the system's driver has to load beside the bundled libraries. The app names the renderer it got.
       - name: Start it on clean systems
         run: |
           smoke="$RUNNER_TEMP/gnustep-packager/scripts/ci/appimage-clean-smoke.sh"
-          mkdir -p "$RUNNER_TEMP/report"; status=0
-          try() {  # try <image> <extra packages>
-            GP_CLEAN_SMOKE_PACKAGES="$2" "$smoke" dist/packages/*.AppImage "$1" 2>&1 | tee -a "$RUNNER_TEMP/report/clean-smoke.txt" || status=1
-          }
+          report="$RUNNER_TEMP/report/clean-smoke.txt"; mkdir -p "$RUNNER_TEMP/report"; status=0
           set -o pipefail
-          for image in ubuntu:24.04 debian:trixie; do
-            try "$image" ""
-            try "$image" "libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri"
-          done
-          try fedora:42 ""
-          try fedora:42 "mesa-libEGL mesa-libGL mesa-dri-drivers"
+          check() {  # check <image> <Mesa packages>
+            "$smoke" dist/packages/*.AppImage "$1" 2>&1 | tee -a "$report" || status=1
+            GP_CLEAN_SMOKE_PACKAGES="$2" GP_CLEAN_SMOKE_ENV="COCOATERMINAL_RENDERER=opengl COCOATERMINAL_PERF_LOG=1" \
+              "$smoke" dist/packages/*.AppImage "$1" 2>&1 | tee "$RUNNER_TEMP/gl.txt" || status=1
+            cat "$RUNNER_TEMP/gl.txt" >>"$report"
+            if ! grep -F '[CocoaTerminal] renderer:' "$RUNNER_TEMP/gl.txt" || grep -F 'drawing with Cairo' "$RUNNER_TEMP/gl.txt"; then
+              echo "$1: the app didn't draw with OpenGL" | tee -a "$report"; status=1
+            fi
+          }
+          check ubuntu:24.04 "libegl1 libgl1 libegl-mesa0 libglx-mesa0 libgl1-mesa-dri"
+          check debian:trixie "libegl1 libgl1 libegl-mesa0 libglx-mesa0 libgl1-mesa-dri"
+          check fedora:42 "mesa-libEGL mesa-libGL mesa-dri-drivers"
           exit "$status"
 
       # The source of every bundled library, as a release needs it. The archive isn't kept, only its list.

@@ -190,7 +190,7 @@
         "license": "MIT",
         "homepage": "https://github.com/gnustep/libobjc2",
         "stageRelativePath": "metadata/licenses/libobjc2-COPYING.txt",
-        "libraries": ["libobjc.so*"]
+        "libraries": ["libobjc.so"]
       },
       {
         "name": "libdispatch and libBlocksRuntime",
@@ -198,7 +198,7 @@
         "license": "Apache-2.0",
         "homepage": "https://github.com/swiftlang/swift-corelibs-libdispatch",
         "stageRelativePath": "metadata/licenses/libdispatch-LICENSE.txt",
-        "libraries": ["libdispatch.so*", "libBlocksRuntime.so*"]
+        "libraries": ["libdispatch.so", "libBlocksRuntime.so"]
       },
       {
         "name": "GNUstep Base tools (gdnc, make_services)",
@@ -213,7 +213,7 @@
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/gnustep/libs-base",
         "stageRelativePath": "metadata/licenses/libs-base-COPYING.LIB.txt",
-        "libraries": ["libgnustep-base.so*"]
+        "libraries": ["libgnustep-base.so"]
       },
       {
         "name": "GNUstep Base (GPLv3 text)",
@@ -235,7 +235,7 @@
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/gnustep/libs-gui",
         "stageRelativePath": "metadata/licenses/libs-gui-COPYING.LIB.txt",
-        "libraries": ["libgnustep-gui.so*"]
+        "libraries": ["libgnustep-gui.so"]
       },
       {
         "name": "GNUstep Back tool gpbs",
@@ -250,7 +250,7 @@
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/gnustep/libs-back",
         "stageRelativePath": "metadata/licenses/libs-back-COPYING.LIB.txt",
-        "libraries": ["libgnustep-back-*"]
+        "libraries": ["libgnustep-back-032"]
       },
       {
         "name": "GNUstep CoreBase (GPL text)",
@@ -265,7 +265,7 @@
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/gnustep/libs-corebase",
         "stageRelativePath": "metadata/licenses/libs-corebase-COPYING.LIB.txt",
-        "libraries": ["libgnustep-corebase.so*"]
+        "libraries": ["libgnustep-corebase.so"]
       },
       {
         "name": "AppImage type-2 runtime",
@@ -322,7 +322,7 @@
         "license": "LGPL-2.1-or-later",
         "homepage": "https://github.com/danjboyd/gnustep-trellis",
         "stageRelativePath": "metadata/licenses/trellis-COPYING.LIB.txt",
-        "libraries": ["libTrellis.so*", "libTrellisEngine.so*"]
+        "libraries": ["libTrellis.so", "libTrellisEngine.so"]
       },
       {
         "name": "Third-party notices",

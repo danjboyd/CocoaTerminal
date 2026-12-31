@@ -9,12 +9,15 @@ Environment:
   COT_WIN_EXTRA_LICENSES     licence texts for the packages MSYS2 installs none for, named <package>-<version>-<file>.txt
   COT_TRELLIS                Trellis built for this toolchain (bin/Trellis-0.dll, bin/TrellisEngine-0.dll and
                              COPYING.LIB), required when the exe was built with Preferences (imports Trellis-0.dll)
+  COT_THEMES                 optional: window themes built for this toolchain, one folder per theme holding
+                             <Name>.theme, licenses/ (its licence files) and COMMIT (the commit it was built from)
 
 What it stages:
   app/CocoaTerminal.app/      the exe, Info-gnustep.plist and the icon
   runtime/bin/                every DLL the exe and the Windows backend bundle import, recursively, from COT_CLANG64/bin
   runtime/lib/GNUstep/        gnustep-base's and gnustep-gui's resources (without GSTLS's CA bundle), the Windows
                               backend bundle, Images and KeyBindings
+  runtime/lib/GNUstep/Themes/ the themes from COT_THEMES, if set
   runtime/etc/fonts/          fontconfig's configuration
   metadata/licenses/          CocoaTerminal's licence, THIRD-PARTY-NOTICES.md, and windows/<package>/ for every package
                               a shipped file comes from, plus windows/FILE-PACKAGES.txt mapping each shipped runtime file
@@ -26,6 +29,7 @@ with its sha256) go to stdout, never into the stage.
 """
 import glob
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -110,7 +114,34 @@ if "trellis-0.dll" in imports(exe):
     if not os.path.isfile(os.path.join(trellis, "COPYING.LIB")):
         fail(f"{os.path.join(trellis, 'COPYING.LIB')} is missing")
     available.update(trellis_dlls)
+# Window themes (not MSYS2 packages): each built from its own repository at a pinned commit, with its licence.
+THEME_PACKAGE = "theme-{}"
+with open(os.path.join(repo, "app", "windows", "package.manifest.json"), encoding="utf-8") as handle:
+    manifest_notices = json.load(handle)["compliance"]["runtimeNotices"]
+themes_root = os.environ.get("COT_THEMES")
+themes = {}  # name -> its folder in COT_THEMES
+if themes_root:
+    if not os.path.isdir(themes_root):
+        fail(f"COT_THEMES is set but {themes_root} isn't a folder")
+    for name in sorted(os.listdir(themes_root)):
+        folder = os.path.join(themes_root, name)
+        bundle = os.path.join(folder, f"{name}.theme")
+        if not os.path.isdir(bundle):
+            fail(f"{bundle} is missing")
+        if not glob.glob(os.path.join(folder, "licenses", "*")):
+            fail(f"{name}: no licence files in {os.path.join(folder, 'licenses')}")
+        if not os.path.isfile(os.path.join(folder, "COMMIT")):
+            fail(f"{name}: no COMMIT file in {folder}")
+        # The commit package.manifest.json's notice for the theme names, so the notice is the shipped theme's.
+        with open(os.path.join(folder, "COMMIT"), encoding="utf-8") as handle:
+            built = handle.read().strip()
+        pinned = [notice.get("version") for notice in manifest_notices if name in notice.get("libraries", [])]
+        if pinned != [built]:
+            fail(f"{name} was built from {built}, but package.manifest.json's notice for it names {pinned or 'nothing'}")
+        shutil.copytree(bundle, os.path.join(gs_dst, "Themes", f"{name}.theme"))
+        themes[name] = folder
 queue = [exe, tabbing] + glob.glob(os.path.join(gs_dst, "Bundles", "**", "*.dll"), recursive=True)
+queue += glob.glob(os.path.join(gs_dst, "Themes", "**", "*.dll"), recursive=True)
 seen, bundled = set(), {}
 while queue:
     for name in imports(queue.pop()) - seen:
@@ -147,6 +178,9 @@ for dirpath, _, filenames in os.walk(runtime):
         package = owner.get(source_of(rel).lower())
         if package is None and rel.startswith("bin/") and filename.lower() in trellis_dlls:
             package = TRELLIS_PACKAGE
+        theme = re.match(r"lib/GNUstep/Themes/([^/]+)\.theme/", rel)
+        if package is None and theme and theme.group(1) in themes:
+            package = THEME_PACKAGE.format(theme.group(1))
         if package is None:
             uncovered.append(rel)
         else:
@@ -163,6 +197,12 @@ for package in packages:
         os.makedirs(os.path.join(licenses, "windows", TRELLIS_PACKAGE))
         shutil.copy2(os.path.join(trellis, "COPYING.LIB"),
                      os.path.join(licenses, "windows", TRELLIS_PACKAGE, "COPYING.LIB"))
+        continue
+    theme = next((name for name in themes if package == THEME_PACKAGE.format(name)), None)
+    if theme is not None:
+        os.makedirs(os.path.join(licenses, "windows", package))
+        for text in glob.glob(os.path.join(themes[theme], "licenses", "*")):
+            shutil.copy2(text, os.path.join(licenses, "windows", package))
         continue
     match = re.match(r"mingw-w64-clang-x86_64-(.+)-([^-]+-[^-]+)$", package)
     if not match:
@@ -185,6 +225,10 @@ if missing:
 with open(os.path.join(licenses, "windows", "FILE-PACKAGES.txt"), "w", encoding="utf-8", newline="\n") as handle:
     handle.write("# Each shipped runtime file (relative to runtime/) and the MSYS2 CLANG64 package it comes from"
                  " (gnustep-trellis: built from github.com/danjboyd/gnustep-trellis).\n")
+    for name, folder in sorted(themes.items()):
+        with open(os.path.join(folder, "COMMIT"), encoding="utf-8") as commit:
+            handle.write(f"# {THEME_PACKAGE.format(name)}: the {name} window theme, built from its repository at"
+                         f" {commit.read().strip()}.\n")
     for rel, package in sorted(mapping):
         handle.write(f"{rel}\t{package}\n")
 # A stable name for package.manifest.json's notice of these (the folders above carry versions): which packages' texts

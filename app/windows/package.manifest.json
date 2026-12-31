@@ -70,7 +70,10 @@
         "runtime/etc/fonts/fonts.conf",
         "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",
         "metadata/licenses/THIRD-PARTY-NOTICES.md",
-        "metadata/licenses/windows/FILE-PACKAGES.txt"
+        "metadata/licenses/windows/FILE-PACKAGES.txt",
+        "metadata/licenses/windows/UPSTREAM-LICENSES.txt",
+        "runtime/lib/GNUstep/Themes/WinUITheme.theme/WinUITheme.dll",
+        "metadata/licenses/windows/theme-WinUITheme/COPYING.LIB"
       ],
       "timeoutSeconds": 30
     },
@@ -99,6 +102,16 @@
         "source": "https://github.com/danjboyd/gnustep-trellis",
         "stageRelativePath": "metadata/licenses/windows/gnustep-trellis/COPYING.LIB",
         "libraries": ["Trellis-0", "TrellisEngine-0"]
+      },
+      {
+        "name": "WinUI window theme",
+        "version": "943bcf1f47ea1e91a6ea860ed6a86ee1ea96bb17",
+        "license": "LGPL-2.1-or-later",
+        "source": "https://github.com/danjboyd/plugins-themes-winuitheme",
+        "stageRelativePath": "metadata/licenses/windows/theme-WinUITheme/COPYING.LIB",
+        "libraries": [
+          "WinUITheme"
+        ]
       },
       {
         "name": "Libraries whose MSYS2 package has no licence file (texts from their upstream source releases)",

@@ -60,6 +60,7 @@ full list, with how it was made.
 - freetype is used under the FreeType License (FTL). Portions of this software are copyright © The FreeType
   Project (www.freetype.org). All rights reserved.
 - cairo is used under the LGPL-2.1; zstd under the BSD licence.
-- jbigkit (pulled in by libtiff) is declared GPL-2.0. Whether it can ship alongside the Apache-2.0 components
-  is unresolved. That is acceptable for a private build only.
+- jbigkit (pulled in by libtiff): its source files allow the GPL version 2 or any later version, so it is used
+  under version 3, which is compatible with the Apache-2.0 licence of libdispatch and the LLVM runtime. Its source
+  goes in the release's source archive.
 - conpty.dll and OpenConsole.exe are not bundled. The app uses Windows' own ConPTY.

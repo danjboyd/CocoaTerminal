@@ -9,14 +9,14 @@
       <label class="field-label" no-outlet="yes" label-for="theme">Window theme</label>
       <column class="control">
         <popup id="theme" action="themeChanged:" items="GNUstep"/>
-        <text class="hint" no-outlet="yes">Menus, window frames and the find bar. Applies to windows opened after the change.</text>
+        <text class="hint" no-outlet="yes">Menus, window frames, tabs and the find bar. Applies when CocoaTerminal restarts.</text>
       </column>
     </row>
     <row class="field-row">
       <label class="field-label" no-outlet="yes" label-for="menus">Menus</label>
       <column class="control">
         <popup id="menus" action="menusChanged:" items="As the theme has them, In each window, Floating (NeXTSTEP)"/>
-        <text class="hint" no-outlet="yes">Applies at the next launch.</text>
+        <text class="hint" no-outlet="yes">Applies when CocoaTerminal restarts.</text>
       </column>
     </row>
   </column>
@@ -49,6 +49,10 @@
       </column>
     </row>
   </column>
+  <row id="restartRow" class="restart" hidden="yes">
+    <text class="grow" no-outlet="yes">The window theme or menus changed. Restart CocoaTerminal to see them; your open shells will close.</text>
+    <button action="restartApp:">Restart Now</button>
+  </row>
   <text id="message" class="message" hidden="yes">Message</text>
   <separator/>
   <row class="footer">
@@ -72,6 +76,8 @@
   .value       { width: 44px; }
   .hint        { font-size: 11px; color: GrayText; }
   .message     { color: -tr-error; }
+  .restart     { flex-direction: row; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px;
+                 background-color: Mark; color: MarkText; }
   .footer      { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
   .path        { font-size: 11px; color: GrayText; }
 

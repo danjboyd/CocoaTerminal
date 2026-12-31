@@ -34,6 +34,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, nullable) NSTextField *message;
 @property (nonatomic, strong, nullable) NSTextField *configPath;
 @property (nonatomic, strong, nullable) NSView *page;
+@property (nonatomic, strong, nullable) NSView *restartRow;
 
 - (IBAction)themeChanged:(nullable id)sender;
 - (IBAction)menusChanged:(nullable id)sender;
@@ -43,6 +44,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (IBAction)drawingChanged:(nullable id)sender;
 - (IBAction)openConfigFile:(nullable id)sender;
 - (IBAction)openReference:(nullable id)sender;
+// Starts a new CocoaTerminal (the AppImage again, when running from one) and quits this one, after asking: the window
+// theme and menu style are read only at launch.
+- (IBAction)restartApp:(nullable id)sender;
 // Close Tab and Close Window, with Preferences in front, close Preferences.
 - (IBAction)closeTab:(nullable id)sender;
 - (IBAction)closeWindow:(nullable id)sender;

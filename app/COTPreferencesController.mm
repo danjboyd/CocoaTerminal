@@ -13,6 +13,7 @@
 #import "COTConfigLoader.h"
 #include "COTSettings.h"
 #include "COTPreferencesMarkup.h"
+#include "../src/COTHostEnvironment.h"
 
 #include <string>
 
@@ -262,14 +263,16 @@ static NSArray *COTInstalledThemes(void) {
 - (IBAction)themeChanged:(id)sender {
   (void)sender;
   NSString *name = [self.theme titleOfSelectedItem];
-  [self setKey:@"gnustep.theme" literal:[self quoted:name ?: @""]];
+  if ([self setKey:@"gnustep.theme" literal:[self quoted:name ?: @""]]) [self showRestartRow];
 }
 
 - (IBAction)menusChanged:(id)sender {
   (void)sender;
   NSInteger index = [self.menus indexOfSelectedItem];
   if (index < 0 || index >= (NSInteger)[COTMenuValues() count]) return;
-  [self setKey:@"gnustep.menu_style" literal:[self quoted:[COTMenuValues() objectAtIndex:(NSUInteger)index]]];
+  if ([self setKey:@"gnustep.menu_style" literal:[self quoted:[COTMenuValues() objectAtIndex:(NSUInteger)index]]]) {
+    [self showRestartRow];
+  }
 }
 
 - (IBAction)schemeChanged:(id)sender {
@@ -324,6 +327,56 @@ static NSArray *COTInstalledThemes(void) {
     if (_writeHandler != nil) _writeHandler(_path);
   }
   [[NSWorkspace sharedWorkspace] openFile:_path];
+}
+
+- (void)showRestartRow {
+  TRBoxView *box = (TRBoxView *)[_window contentView];
+  if (self.restartRow != nil && [box respondsToSelector:@selector(setHidden:forSubview:)]) {
+    [box setHidden:NO forSubview:self.restartRow];
+  }
+}
+
+- (IBAction)restartApp:(id)sender {
+  (void)sender;
+  NSInteger answer = NSRunAlertPanel(@"Restart CocoaTerminal?", @"Your open shells will close.", @"Restart",
+                                     @"Cancel", nil);
+  if (answer != NSAlertDefaultReturn) return;
+  // From an AppImage the executable lives in its mount, which goes away when this process ends: start the AppImage.
+  NSDictionary *env = [[NSProcessInfo processInfo] environment];
+  NSString *program = [env objectForKey:@"APPIMAGE"];
+  if ([program length] == 0) program = [[NSBundle mainBundle] executablePath];
+  if ([program length] == 0) program = [[[NSProcessInfo processInfo] arguments] firstObject];
+  NSTask *task = [[NSTask alloc] init];
+  [task setLaunchPath:program];
+  [task setArguments:@[]];
+  // The user's own environment, not this process's: under an AppImage that's AppRun's, with paths into the mount that
+  // goes away (the same restoration the shells get).
+  std::vector<std::string> entries;
+  for (NSString *name in env) {
+    entries.push_back(COTStd([NSString stringWithFormat:@"%@=%@", name, [env objectForKey:name]]));
+  }
+  cot::HostEnvironment host = cot::RestoreHostEnvironment(entries, {});
+  if (host.applied) {
+    NSMutableDictionary *restored = [NSMutableDictionary dictionary];
+    for (const std::string &entry : host.environment) {
+      size_t equals = entry.find('=');
+      if (equals == std::string::npos || equals == 0) continue;
+      NSString *name = [NSString stringWithUTF8String:entry.substr(0, equals).c_str()];
+      NSString *value = [NSString stringWithUTF8String:entry.substr(equals + 1).c_str()];
+      if (name != nil && value != nil) [restored setObject:value forKey:name];
+    }
+    [task setEnvironment:restored];
+    if (!host.workingDirectory.empty()) {
+      [task setCurrentDirectoryPath:[NSString stringWithUTF8String:host.workingDirectory.c_str()]];
+    }
+  }
+  @try {
+    [task launch];
+  } @catch (NSException *exception) {
+    [self showMessage:[NSString stringWithFormat:@"Couldn't start %@: %@", program, [exception reason]]];
+    return;
+  }
+  [NSApp terminate:nil];
 }
 
 // Close Tab and Close Window with Preferences in front close Preferences: otherwise they went on to the terminal behind

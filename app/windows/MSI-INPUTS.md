@@ -1,6 +1,6 @@
 # CocoaTerminal.app on Windows: the MSI inputs
 
-This folder is the app's half of a gnustep-packager (v0.1.31) MSI: the manifest and the stage script. The MSI has
+This folder is the app's half of a gnustep-packager (v0.1.32) MSI: the manifest and the stage script. The MSI has
 been built and packaged from these files, **but no build of it has been installed or run yet**.
 
 ## Files
@@ -46,13 +46,12 @@ layout and writes `dist/msi-packages/*.diagnostics.txt` (unresolved DLLs, missin
 
 The LGPL and GPL ask for the exact source of the shipped libraries, offered from the same place as the MSI.
 gnustep-packager's `scripts/collect-sources.ps1` builds that archive from the package's provenance file. For this
-MSI, as of v0.1.31:
+MSI, built with v0.1.32 or later:
 
-- **Fetched by the script:** the source packages of the MSYS2 libraries, from repo.msys2.org.
+- **Fetched by the script:** the source packages of the MSYS2 libraries, from repo.msys2.org. That includes
+  gnustep-base, gnustep-gui, gnustep-back, libobjc2 and libdispatch: the provenance file marks them `msys2Build`
+  (MSYS2's own build, unchanged). v0.1.31 and earlier left them out.
 - **Skipped by the script, to add by hand:**
-  - gnustep-base, gnustep-gui, gnustep-back, libobjc2 and libdispatch. These are stock MSYS2 packages and their
-    sources are on repo.msys2.org, but the script takes any GNUstep package from a toolchain root to be a custom
-    build.
   - Trellis: the v0.14.3 tag of github.com/danjboyd/gnustep-trellis.
   - The WinUI theme: the 0.1.0-alpha17 tag of github.com/danjboyd/plugins-themes-winuitheme.
   - CocoaTerminal itself, with the window tabbing module (`third_party/gnustep-window-tabbing`): this repository at

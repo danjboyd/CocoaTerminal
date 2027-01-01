@@ -166,6 +166,23 @@
 }
 #endif
 
+// Quit, or the updater's "Restart and Install" (which quits the same way), while commands still run: ask first, as
+// quitting ends them.
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
+  (void)sender;
+  NSUInteger running = 0;
+  for (COTTerminalWindowController *controller in _windows) running += [controller runningCommandCount];
+  if (running == 0) return NSTerminateNow;
+  NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+  [alert setMessageText:@"Quit CocoaTerminal?"];
+  [alert setInformativeText:running == 1 ? @"A command is still running in one terminal. Quitting ends it."
+                                         : [NSString stringWithFormat:@"Commands are still running in %lu terminals. "
+                                                                      @"Quitting ends them.", (unsigned long)running]];
+  [alert addButtonWithTitle:@"Quit"];
+  [alert addButtonWithTitle:@"Cancel"];
+  return [alert runModal] == NSAlertFirstButtonReturn ? NSTerminateNow : NSTerminateCancel;
+}
+
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {
   (void)sender;
   return YES;

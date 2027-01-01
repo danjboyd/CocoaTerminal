@@ -47,6 +47,8 @@ NS_ASSUME_NONNULL_BEGIN
 // The selected tab's view.
 @property (nonatomic, readonly) COTTerminalView *terminalView;
 @property (nonatomic, readonly) NSUInteger tabCount;
+// Tabs whose shell is running a command (COTTerminalSession -hasRunningCommand), for the quit warning.
+@property (nonatomic, readonly) NSUInteger runningCommandCount;
 // Whether the app's own tab strip is in the window (two or more tabs; never with window tabbing).
 @property (nonatomic, readonly, getter=isTabStripVisible) BOOL tabStripVisible;
 

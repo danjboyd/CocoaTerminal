@@ -127,6 +127,14 @@ static BOOL COTAddTabbedWindow(NSWindow *window, NSWindow *added) {
   return _tabs.count();
 }
 
+- (NSUInteger)runningCommandCount {
+  NSUInteger count = 0;
+  for (COTTerminalView *view in [_views allValues]) {
+    if ([[view session] hasRunningCommand]) count++;
+  }
+  return count;
+}
+
 - (BOOL)isTabStripVisible {
   return [_strip superview] != nil;
 }

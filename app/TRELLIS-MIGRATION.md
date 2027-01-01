@@ -5,7 +5,7 @@ This lists the code there that does by hand what newer Trellis now does itself, 
 view, tabs and menus aren't Trellis layout and stay as they are. Tabs use the window's own tabbing, which the theme
 draws.
 
-Pinned now: Trellis v0.14.3, from the release/0.14 branch. The features below are merged to, or open against, Trellis
+Pinned now: Trellis v0.14.8, from the release/0.14 branch. The features below are merged to, or open against, Trellis
 main, and none is in a release tag yet. Nothing moves until a tagged release has the feature and the checks under
 "Before removing a fallback" pass.
 

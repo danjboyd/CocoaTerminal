@@ -25,10 +25,10 @@ commit named, because the toolchain installs none.
 | GNUstep Back, and the tool gpbs | libs-back bf3b3ced525f08415a20d109f05be1f91492414c | LGPL-2.1-or-later (library), GPL (tool) | libs-back-COPYING.LIB.txt, libs-back-COPYING.txt |
 | GNUstep CoreBase (in the toolchain's Local/Library) | libs-corebase e5983493d5ddf9c5b7e562f166855d9517a3f179 | LGPL-2.1-or-later | libs-corebase-COPYING.LIB.txt, libs-corebase-COPYING.txt |
 | libvterm | Ubuntu 24.04 libvterm0 0.3.3-2build1 | MIT | libvterm-copyright.txt |
-| Trellis (libTrellis, libTrellisEngine: the Preferences window's layout) | gnustep-trellis v0.14.3, 924e2005 | LGPL-2.1-or-later | trellis-COPYING.LIB.txt |
+| Trellis (libTrellis, libTrellisEngine: the Preferences window's layout) | gnustep-trellis v0.14.8, f26e9c12 | LGPL-2.1-or-later | trellis-COPYING.LIB.txt |
 | gnustep-window-tabbing (window tabs under themes without their own; compiled into the app, source in third_party/gnustep-window-tabbing) | gnustep-window-tabbing v0.1.0, cd51040 | LGPL-2.1-or-later | LGPL-2.1, as CocoaTerminal's own licence text (third_party/gnustep-window-tabbing/LICENSE in the source) |
 | Window themes in the AppImage: Adwaita, Cromatica and WinUI (WinUI when it builds) | built by gnustep-packager from the commits in the manifest's themeInputs | LGPL-2.1-or-later; Cromatica Sans font OFL-1.1 | in each theme's folder, as the packager stages them |
-| WinUI window theme in the Windows installer | plugins-themes-winuitheme 0.1.0-alpha19, 3ceb1edc | LGPL-2.1-or-later | metadata/licenses/windows/theme-WinUITheme/COPYING.LIB |
+| WinUI window theme in the Windows installer | plugins-themes-winuitheme 0.1.0-alpha20, 7e215685 | LGPL-2.1-or-later | metadata/licenses/windows/theme-WinUITheme/COPYING.LIB |
 | In-app updates in both packages: GPUpdaterCore and GPUpdaterUI (compiled into the app) and gp-update-helper | gnustep-packager v0.1.33 | MIT | gnustep-packager-LICENSE.txt |
 | Monocypher (Ed25519 signature checks, in gp-update-helper) | as in gnustep-packager v0.1.33 | BSD-2-Clause or CC0-1.0 | monocypher-LICENCE.md |
 | AppImage type-2 runtime (the launcher) | embedded by appimagetool 1.9.1 | MIT | appimage-runtime-LICENSE.txt |

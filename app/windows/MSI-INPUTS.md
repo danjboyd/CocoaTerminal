@@ -24,10 +24,10 @@ All built for one MSYS2 CLANG64 root (gnustep-base 1.32, gnustep-gui and gnustep
 | --- | --- | --- |
 | The CLANG64 root | `COT_CLANG64`, `COT_PACMAN_LOCAL`; `GP_GNUSTEP_CLI_ROOT` for the packager | the toolchain, and its pacman database to map files to packages |
 | Licence texts MSYS2 doesn't install | `COT_WIN_EXTRA_LICENSES` | `<package>-<version>-<file>.txt`, from each package's upstream source release |
-| Trellis v0.14.3 | `COT_TRELLIS` | `bin/Trellis-0.dll`, `bin/TrellisEngine-0.dll`, `COPYING.LIB` |
+| Trellis v0.14.8 | `COT_TRELLIS` | `bin/Trellis-0.dll`, `bin/TrellisEngine-0.dll`, `COPYING.LIB` |
 | Window themes | `COT_THEMES` | one folder per theme: `<Name>.theme`, `licenses/`, `COMMIT` |
 
-The WinUI theme is pinned at 0.1.0-alpha19 (3ceb1edc): the version in its notice in `package.manifest.json`.
+The WinUI theme is pinned at 0.1.0-alpha20 (7e215685): the version in its notice in `package.manifest.json`.
 `stage-msi.py` refuses a theme built from any other commit. Without `GP_GNUSTEP_CLI_ROOT`, the packager looks up
 DLL owners only in the machine's own MSYS2, which may hold other versions.
 
@@ -54,8 +54,8 @@ MSI, built with v0.1.32 or later:
   gnustep-base, gnustep-gui, gnustep-back, libobjc2 and libdispatch: the provenance file marks them `msys2Build`
   (MSYS2's own build, unchanged). v0.1.31 and earlier left them out.
 - **Skipped by the script, to add by hand:**
-  - Trellis: the v0.14.3 tag of github.com/danjboyd/gnustep-trellis.
-  - The WinUI theme: the 0.1.0-alpha19 tag of github.com/danjboyd/plugins-themes-winuitheme.
+  - Trellis: the v0.14.8 tag of github.com/danjboyd/gnustep-trellis.
+  - The WinUI theme: the 0.1.0-alpha20 tag of github.com/danjboyd/plugins-themes-winuitheme.
   - CocoaTerminal itself, with the window tabbing module (`third_party/gnustep-window-tabbing`): this repository at
     the release's commit.
 - **Not done yet:** the MSI hasn't been installed or run, under any theme.

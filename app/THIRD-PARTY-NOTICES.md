@@ -29,8 +29,8 @@ commit named, because the toolchain installs none.
 | gnustep-window-tabbing (window tabs under themes without their own; compiled into the app, source in third_party/gnustep-window-tabbing) | gnustep-window-tabbing v0.1.0, cd51040 | LGPL-2.1-or-later | LGPL-2.1, as CocoaTerminal's own licence text (third_party/gnustep-window-tabbing/LICENSE in the source) |
 | Window themes in the AppImage: Adwaita, Cromatica and WinUI (WinUI when it builds) | built by gnustep-packager from the commits in the manifest's themeInputs | LGPL-2.1-or-later; Cromatica Sans font OFL-1.1 | in each theme's folder, as the packager stages them |
 | WinUI window theme in the Windows installer | plugins-themes-winuitheme 0.1.0-alpha20, 7e215685 | LGPL-2.1-or-later | metadata/licenses/windows/theme-WinUITheme/COPYING.LIB |
-| In-app updates in both packages: GPUpdaterCore and GPUpdaterUI (compiled into the app) and gp-update-helper | gnustep-packager v0.1.35 | MIT | gnustep-packager-LICENSE.txt |
-| Monocypher (Ed25519 signature checks, in gp-update-helper) | as in gnustep-packager v0.1.35 | BSD-2-Clause or CC0-1.0 | monocypher-LICENCE.md |
+| In-app updates in both packages: GPUpdaterCore and GPUpdaterUI (compiled into the app) and gp-update-helper | gnustep-packager v0.1.36 | MIT | gnustep-packager-LICENSE.txt |
+| Monocypher (Ed25519 signature checks, in gp-update-helper) | as in gnustep-packager v0.1.36 | BSD-2-Clause or CC0-1.0 | monocypher-LICENCE.md |
 | AppImage type-2 runtime (the launcher) | embedded by appimagetool 1.9.1 | MIT | appimage-runtime-LICENSE.txt |
 | In the launcher: libfuse, squashfuse, zlib | as embedded by appimagetool 1.9.1 | LGPL-2.1, BSD, Zlib | launcher-libfuse-LGPL2.txt, launcher-squashfuse-LICENSE.txt, launcher-zlib-LICENSE.txt |
 | In the launcher: zstd, mimalloc, musl | versions inferred, not confirmed | BSD-3-Clause, MIT, MIT | launcher-libzstd-LICENSE.txt, launcher-mimalloc-LICENSE.txt, launcher-musl-COPYRIGHT.txt |

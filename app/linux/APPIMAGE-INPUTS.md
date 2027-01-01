@@ -1,6 +1,6 @@
 # CocoaTerminal.app on Linux: the AppImage inputs
 
-This folder is the app's half of a gnustep-packager (v0.1.35) AppImage: the manifest, the build and stage scripts,
+This folder is the app's half of a gnustep-packager (v0.1.36) AppImage: the manifest, the build and stage scripts,
 the bundle's Info-gnustep.plist, the licence texts and the icon. The `appimage` job in
 `.github/workflows/release.yml` builds it on Ubuntu 24.04 from pinned sources and starts it on clean Ubuntu 24.04,
 Debian 13 and Fedora 42.

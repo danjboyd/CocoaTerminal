@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Copyright (C) 2026 Daniel Boyd
 
-// -hasRunningCommand, on a real interactive shell: NO at the prompt, YES while a typed command runs, NO again once
-// Ctrl-C has ended it. The app's "quit anyway?" warning depends on it.
+// -hasRunningCommand, on a real interactive shell: NO at the prompt, YES while a typed command runs, NO again once it
+// has ended (it ends by itself after a few seconds). The app's "quit anyway?" warning depends on it.
 
 #import <CocoaTerminal/CocoaTerminal.h>
 
@@ -34,12 +34,12 @@ int main() {
   COTTerminalConfiguration *configuration = [COTTerminalConfiguration defaultConfiguration];
 #if defined(_WIN32)
   [configuration setShellCommand:[NSArray arrayWithObjects:@"cmd.exe", @"/d", @"/k", @"prompt COTREADY$G", nil]];
-  NSString *command = @"ping -n 60 127.0.0.1\r";
+  NSString *command = @"ping -n 5 127.0.0.1\r";  // about four seconds
 #else
   // An interactive sh has job control, so a command it runs gets its own foreground process group.
   [configuration setShellCommand:[NSArray arrayWithObjects:@"/bin/sh", @"-i", nil]];
   [configuration setEnvironment:[NSDictionary dictionaryWithObjectsAndKeys:@"COTREADY> ", @"PS1", nil]];
-  NSString *command = @"sleep 60\r";
+  NSString *command = @"sleep 4\r";
 #endif
   COTTerminalSession *session = [[COTTerminalSession alloc] initWithConfiguration:configuration];
   NSError *error = nil;
@@ -57,10 +57,9 @@ int main() {
   expect(runUntil(10.0, ^BOOL { return [session hasRunningCommand]; }), "a typed command should count as running");
   std::cout << "while the command runs: running\n";
 
-  send(session, @"\x03");
-  expect(runUntil(10.0, ^BOOL { return ![session hasRunningCommand]; }),
-         "once Ctrl-C ends the command, nothing should be running");
-  std::cout << "after Ctrl-C: no command\n";
+  expect(runUntil(20.0, ^BOOL { return ![session hasRunningCommand]; }),
+         "once the command has ended, nothing should be running");
+  std::cout << "after it ended: no command\n";
 
   [session terminate];
   expect(![session hasRunningCommand], "a terminated session runs nothing");

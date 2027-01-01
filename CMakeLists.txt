@@ -291,6 +291,48 @@ if(COCOATERMINAL_BUILD_APP)
       target_link_libraries(CocoaTerminalApp PRIVATE ${CMAKE_DL_LIBS})
     endif()
   endif()
+
+  # In-app updates: gnustep-packager's updater (MIT), from a checkout of it at a tagged release, given as
+  # COCOATERMINAL_UPDATER_DIR=<checkout>/updater/objc. Builds GPUpdaterCore and GPUpdaterUI into the app and
+  # gp-update-helper beside it. The packaged config (from the manifest's "updates") decides whether it checks.
+  set(COCOATERMINAL_UPDATER_DIR "" CACHE PATH "gnustep-packager's updater/objc, to build in-app updates")
+  if(COCOATERMINAL_UPDATER_DIR AND NOT APPLE)
+    set(COT_UPD ${COCOATERMINAL_UPDATER_DIR})
+    if(NOT EXISTS ${COT_UPD}/GPUpdaterUI/Headers/GPStandardUpdaterController.h)
+      message(FATAL_ERROR "COCOATERMINAL_UPDATER_DIR has no GPUpdaterUI: ${COT_UPD}")
+    endif()
+    message(STATUS "CocoaTerminal app: in-app updates from ${COT_UPD}")
+    add_library(COTGPUpdaterCore STATIC ${COT_UPD}/GPUpdaterCore/Source/GPUpdater.m
+      ${COT_UPD}/GPUpdaterCore/Source/GPUpdaterDownload.m ${COT_UPD}/GPUpdaterCore/Source/GPUpdaterApplyOutcome.m
+      ${COT_UPD}/GPUpdaterCore/Source/GPUpdaterPrivateFile.m ${COT_UPD}/GPUpdaterCore/Source/GPUpdaterWinHTTP.c)
+    add_library(COTGPUpdaterUI STATIC ${COT_UPD}/GPUpdaterUI/Source/GPStandardUpdaterController.m
+      ${COT_UPD}/GPUpdaterUI/Source/GPUpdaterUIShell.c)
+    add_executable(gp-update-helper ${COT_UPD}/gp-update-helper/Source/main.m
+      ${COT_UPD}/gp-update-helper/Source/monocypher/monocypher.c
+      ${COT_UPD}/gp-update-helper/Source/monocypher/monocypher-ed25519.c)
+    set_target_properties(gp-update-helper PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+                          LINKER_LANGUAGE OBJCXX)  # libobjc2 needs the C++ runtime for its exceptions
+    foreach(target COTGPUpdaterCore COTGPUpdaterUI gp-update-helper)
+      target_include_directories(${target} PRIVATE ${COT_UPD}/GPUpdaterCore/Headers ${COCOATERMINAL_GNUSTEP_INCLUDE_DIRS})
+      foreach(flag IN LISTS COCOATERMINAL_GNUSTEP_CFLAGS_OTHER)
+        target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:OBJC>:${flag}>)
+      endforeach()
+      # The packager's code, built as its Makefiles build it: its warnings are for the packager to fix.
+      target_compile_options(${target} PRIVATE -w)
+    endforeach()
+    target_include_directories(COTGPUpdaterUI PUBLIC ${COT_UPD}/GPUpdaterUI/Headers ${COT_UPD}/GPUpdaterCore/Headers)
+    target_link_directories(gp-update-helper PRIVATE ${GNUSTEP_GUI_LIBRARY_DIRS})
+    target_link_options(gp-update-helper PRIVATE ${GNUSTEP_GUI_LDFLAGS_OTHER})
+    target_link_libraries(gp-update-helper PRIVATE COTGPUpdaterCore gnustep-base ${COT_OBJC_LIBRARY})
+    target_link_libraries(COTGPUpdaterUI PUBLIC COTGPUpdaterCore)
+    if(WIN32)
+      target_link_libraries(COTGPUpdaterCore PUBLIC winhttp)
+      target_link_libraries(COTGPUpdaterUI PUBLIC shell32)  # ShellExecuteW opens release notes and downloads
+    endif()
+    target_link_libraries(CocoaTerminalApp PRIVATE COTGPUpdaterUI)
+    target_compile_definitions(CocoaTerminalApp PRIVATE COCOATERMINAL_UPDATER=1)
+    add_dependencies(CocoaTerminalApp gp-update-helper)
+  endif()
 endif()
 
 if(COCOATERMINAL_BUILD_TESTS)

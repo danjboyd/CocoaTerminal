@@ -8,6 +8,9 @@
 #if defined(COCOATERMINAL_PREFERENCES)
 #import "COTPreferencesController.h"
 #endif
+#if defined(COCOATERMINAL_UPDATER)
+#import <GPStandardUpdaterController.h>
+#endif
 
 @implementation COTAppDelegate {
   COTAppConfigStore *_config;
@@ -15,6 +18,9 @@
   NSTimer *_configTimer;
 #if defined(COCOATERMINAL_PREFERENCES)
   COTPreferencesController *_preferences;
+#endif
+#if defined(COCOATERMINAL_UPDATER)
+  GPStandardUpdaterController *_updater;  // nil when the package's update config is off or missing
 #endif
 }
 
@@ -34,6 +40,9 @@
   }
 #endif
   [NSApp setMainMenu:COTAppMainMenu()];
+#if defined(COCOATERMINAL_UPDATER)
+  [self startUpdater];
+#endif
   _config = [[COTAppConfigStore alloc] initWithPath:[COTAppConfigStore defaultConfigPath]];
   if ([_config lastError] != nil) {
     fprintf(stderr, "CocoaTerminal: config not used: %s\n", [[_config lastError] UTF8String]);
@@ -126,6 +135,36 @@
             [[_config lastError] UTF8String]);
   }
 }
+
+#if defined(COCOATERMINAL_UPDATER)
+// In-app updates (gnustep-packager's updater): "Check for Updates..." above Preferences, and the updater's own
+// quiet checks, both only when the package's update config turns them on. Without it the item stays, disabled.
+- (void)startUpdater {
+  NSMenu *shell = [[[NSApp mainMenu] itemWithTitle:@"Shell"] submenu];
+  NSInteger index = [shell indexOfItemWithTitle:@"Preferences..."];
+  NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:@"Check for Updates..."
+                                                 action:@selector(checkForUpdates:)
+                                          keyEquivalent:@""] autorelease];
+  [item setTarget:self];
+  [shell insertItem:item atIndex:(index >= 0 ? index : [shell numberOfItems])];
+  NSError *error = nil;
+  _updater = [[GPStandardUpdaterController alloc] initWithPackagedConfiguration:&error];
+  if (_updater == nil) {
+    fprintf(stderr, "CocoaTerminal: in-app updates off: %s\n", [[error localizedDescription] UTF8String] ?: "no config");
+    return;
+  }
+  [_updater start];
+}
+
+- (IBAction)checkForUpdates:(id)sender {
+  [_updater checkForUpdates:sender];
+}
+
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+  if ([item action] == @selector(checkForUpdates:)) return _updater != nil;
+  return YES;
+}
+#endif
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {
   (void)sender;

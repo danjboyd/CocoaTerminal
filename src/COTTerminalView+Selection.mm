@@ -276,6 +276,13 @@ void COTTerminalViewSelectionPart(void) {}
 - (void)beginSelectionOnSnapshot:(COTTerminalSnapshot *)snapshot {
   _selectionTopLineId = snapshot != nil ? snapshot->topLineId : 0;
   _selectionScreenGeneration = snapshot != nil ? snapshot->screenGeneration : 0;
+  _selectionMoveCeiling = snapshot != nil ? snapshot->moveCount : 0;
+}
+
+- (void)noteDrawnSnapshot:(COTTerminalSnapshot *)snapshot {
+  if (snapshot == _drawnSnapshot) return;
+  [_drawnSnapshot release];
+  _drawnSnapshot = [snapshot retain];
 }
 
 - (void)selectFromRow:(NSInteger)startRow column:(NSInteger)startColumn toRow:(NSInteger)endRow column:(NSInteger)endColumn
@@ -290,9 +297,19 @@ void COTTerminalViewSelectionPart(void) {}
   [self setNeedsDisplay:YES];
 }
 
+// The same line at the top and the same screen generation, and no selected row with text moved onto it since.
 - (BOOL)selectionMatchesSnapshot:(COTTerminalSnapshot *)snapshot {
-  return snapshot != nil && snapshot->topLineId == _selectionTopLineId &&
-         snapshot->screenGeneration == _selectionScreenGeneration;
+  if (snapshot == nil || snapshot->topLineId != _selectionTopLineId ||
+      snapshot->screenGeneration != _selectionScreenGeneration) {
+    return NO;
+  }
+  NSInteger startRow, endRow;
+  [self normalizedSelectionStartRow:&startRow startColumn:NULL endRow:&endRow endColumn:NULL];
+  const std::vector<std::uint64_t> &stamps = snapshot->moveStamps;
+  for (NSInteger row = MAX(startRow, (NSInteger)0); row <= endRow && row < (NSInteger)stamps.size(); ++row) {
+    if (stamps[(std::size_t)row] > _selectionMoveCeiling) return NO;
+  }
+  return YES;
 }
 
 // YES if there's a selection and it's still over the text it was made on; otherwise any selection is dropped.

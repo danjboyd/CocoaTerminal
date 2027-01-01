@@ -343,6 +343,25 @@ if(COCOATERMINAL_BUILD_TESTS)
   target_link_libraries(CocoaTerminalCoreTests PRIVATE ${VTERM_LIBRARIES})
   target_compile_features(CocoaTerminalCoreTests PRIVATE cxx_std_17)
   add_test(NAME CocoaTerminalCoreTests COMMAND CocoaTerminalCoreTests)
+  # Cursor shape across resets, grid against libvterm (DECRQSS).
+  # Function keys as xterm sends them, with modifiers. No display.
+  add_executable(CocoaTerminalKeyEncodingTests tests/COTKeyEncodingTests.cpp)
+  target_include_directories(CocoaTerminalKeyEncodingTests PRIVATE src)
+  target_compile_features(CocoaTerminalKeyEncodingTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalKeyEncodingTests COMMAND CocoaTerminalKeyEncodingTests)
+
+  add_executable(CocoaTerminalCursorShapeTests tests/COTTerminalCursorShapeTests.cpp src/COTTerminalGrid.cpp)
+  target_include_directories(CocoaTerminalCursorShapeTests PRIVATE src ${VTERM_INCLUDE_DIRS})
+  target_link_directories(CocoaTerminalCursorShapeTests PRIVATE ${VTERM_LIBRARY_DIRS})
+  target_link_libraries(CocoaTerminalCursorShapeTests PRIVATE ${VTERM_LIBRARIES})
+  target_compile_features(CocoaTerminalCursorShapeTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalCursorShapeTests COMMAND CocoaTerminalCursorShapeTests)
+  add_executable(CocoaTerminalMouseGridTests tests/COTTerminalMouseGridTests.cpp src/COTTerminalGrid.cpp)
+  target_include_directories(CocoaTerminalMouseGridTests PRIVATE src ${VTERM_INCLUDE_DIRS})
+  target_link_directories(CocoaTerminalMouseGridTests PRIVATE ${VTERM_LIBRARY_DIRS})
+  target_link_libraries(CocoaTerminalMouseGridTests PRIVATE ${VTERM_LIBRARIES})
+  target_compile_features(CocoaTerminalMouseGridTests PRIVATE cxx_std_17)
+  add_test(NAME CocoaTerminalMouseGridTests COMMAND CocoaTerminalMouseGridTests)
 
   if(WIN32)
     add_executable(CocoaTerminalConPTYTests tests/COTConPTYTests.cpp src/COTConPTY.cpp)
@@ -417,6 +436,12 @@ if(COCOATERMINAL_BUILD_TESTS)
   set_target_properties(CocoaTerminalSearchTests PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_link_libraries(CocoaTerminalSearchTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalSearchTests COMMAND CocoaTerminalSearchTests)
+
+  # Focus reports leave a scrolled-up view and its selection alone, and still reach the program. Needs a display.
+  add_executable(CocoaTerminalFocusReportScrollTests tests/COTFocusReportScrollTests.mm)
+  set_target_properties(CocoaTerminalFocusReportScrollTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalFocusReportScrollTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalFocusReportScrollTests COMMAND CocoaTerminalFocusReportScrollTests)
 
   add_executable(CocoaTerminalOSCTests tests/COTTerminalOSCTests.mm)
   set_target_properties(CocoaTerminalOSCTests PROPERTIES LINKER_LANGUAGE OBJCXX)

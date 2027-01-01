@@ -36,6 +36,9 @@
   // What a selection checks before it's read or drawn: TerminalGrid::topLineId() and screenGeneration().
   std::uint64_t topLineId;
   std::uint64_t screenGeneration;
+  // TerminalGrid::viewportMoveStamps() (one per row) and moveCount(): rows whose text moved without topLineId moving.
+  std::vector<std::uint64_t> moveStamps;
+  std::uint64_t moveCount;
   std::vector<bool> dirtyRows;
   BOOL fullRedraw;
   NSString *title;

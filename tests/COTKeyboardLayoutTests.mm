@@ -7,6 +7,7 @@
 //   ' then e  -> é        (a dead key, then a letter)
 //   ' then space -> '     (a dead key on its own)
 //   ' then x -> 'x        (a dead key, then a letter it doesn't combine with)
+//   ` then e -> è, ^ then e -> ê, ~ then n -> ñ, " then u -> ü   (the layout's other dead keys; ^ ~ " with Shift)
 //   a        -> a         (a plain key)
 //   AltGr+q  -> ä         (US International's AltGr layer)
 
@@ -80,7 +81,7 @@ static void Deliver(NSView *view) {
   }
 }
 
-static void Press(NSView *view, HWND window, HKL layout, UINT vk, bool altGr) {
+static void Press(NSView *view, HWND window, HKL layout, UINT vk, bool altGr, bool shift) {
   // Making the window key can put the user's own layout back on this thread.
   if (GetKeyboardLayout(0) != layout) {
     std::cout << "(the layout had changed: activated again)\n";
@@ -92,15 +93,17 @@ static void Press(NSView *view, HWND window, HKL layout, UINT vk, bool altGr) {
   if (altGr) {
     state[VK_CONTROL] = state[VK_LCONTROL] = 0x80;
     state[VK_MENU] = state[VK_RMENU] = 0x80;
-    SetKeyboardState(state);
   }
+  if (shift) state[VK_SHIFT] = state[VK_LSHIFT] = 0x80;
+  if (altGr || shift) SetKeyboardState(state);
   PostMessageW(window, WM_KEYDOWN, vk, (LPARAM)(1 | (scan << 16)));
   PostMessageW(window, WM_KEYUP, vk, (LPARAM)(1 | (scan << 16) | (1u << 30) | (1u << 31)));
   Deliver(view);
-  if (altGr) {
+  if (altGr || shift) {
     GetKeyboardState(state);
     state[VK_CONTROL] = state[VK_LCONTROL] = 0;
     state[VK_MENU] = state[VK_RMENU] = 0;
+    state[VK_SHIFT] = state[VK_LSHIFT] = 0;
     SetKeyboardState(state);
   }
 }
@@ -139,12 +142,17 @@ int main() {
     UINT keys[2];
     bool altGr;
     const char *expected;  // UTF-8
+    bool shiftFirst;       // Shift held for the first key (the dead key)
   } cases[] = {
-      {"' then e gives é", {VK_OEM_7, 'E'}, false, "\xc3\xa9"},
-      {"' then space gives '", {VK_OEM_7, VK_SPACE}, false, "'"},
-      {"' then x gives 'x", {VK_OEM_7, 'X'}, false, "'x"},
-      {"a plain key: a", {'A', 0}, false, "a"},
-      {"AltGr+q gives ä", {'Q', 0}, true, "\xc3\xa4"},
+      {"' then e gives é", {VK_OEM_7, 'E'}, false, "\xc3\xa9", false},
+      {"' then space gives '", {VK_OEM_7, VK_SPACE}, false, "'", false},
+      {"' then x gives 'x", {VK_OEM_7, 'X'}, false, "'x", false},
+      {"a plain key: a", {'A', 0}, false, "a", false},
+      {"AltGr+q gives ä", {'Q', 0}, true, "\xc3\xa4", false},
+      {"` then e gives è", {VK_OEM_3, 'E'}, false, "\xc3\xa8", false},
+      {"^ then e gives ê", {'6', 'E'}, false, "\xc3\xaa", true},
+      {"~ then n gives ñ", {VK_OEM_3, 'N'}, false, "\xc3\xb1", true},
+      {"\" then u gives ü", {VK_OEM_7, 'U'}, false, "\xc3\xbc", true},
   };
   COTTerminalSession *session = [view session];
   NSError *error = nil;
@@ -162,15 +170,18 @@ int main() {
   BOOL requireDeadKeys = getenv("COT_REQUIRE_DEAD_KEYS") != NULL;
   for (const Case &c : cases) {
     [view->typed setString:@""];
-    for (UINT key : c.keys) {
-      if (key != 0) Press(view, hwnd, layout, key, c.altGr);
+    for (int k = 0; k < 2; k++) {
+      if (c.keys[k] != 0) Press(view, hwnd, layout, c.keys[k], c.altGr, k == 0 && c.shiftFirst);
     }
     Spin(0.3);
     std::string delivered([view->typed UTF8String] ?: "");
     std::string shown([PromptLine(session) UTF8String] ?: "");
     std::cout << c.name << ": GNUstep delivered \"" << delivered << "\", the terminal got \"" << shown << "\"\n";
     bool deadKeyCase = c.keys[1] != 0;
-    if (deadKeyCase && delivered.rfind("''", 0) == 0 && !requireDeadKeys) {
+    // The known mangling: the accent twice, then the letter ("''e", "``e", "^^e").
+    bool mangled = delivered.size() >= 2 && delivered[0] == delivered[1] &&
+                   std::string("'`^~\"").find(delivered[0]) != std::string::npos;
+    if (deadKeyCase && mangled && !requireDeadKeys) {
       std::cout << "  (GNUstep's Windows back end mangles dead keys: not checked; COT_REQUIRE_DEAD_KEYS=1 to check)\n";
     } else {
       check(shown == c.expected, c.name);

@@ -53,6 +53,16 @@ cp "$exe" "$app/CocoaTerminal"
 strip --strip-debug "$app/CocoaTerminal"
 cp "$tabbing" "$app/CocoaTerminalWindowTabbing.so"
 strip --strip-debug "$app/CocoaTerminalWindowTabbing.so"
+# In-app updates, when the build has them: gp-update-helper beside the exe, where the updater looks, and the licence
+# texts of gnustep-packager (MIT) and the Monocypher code in the helper, from the checkout the build used.
+if [ -x build-appimage/gp-update-helper ]; then
+  upd=${COCOATERMINAL_UPDATER_DIR:?the build has gp-update-helper: set COCOATERMINAL_UPDATER_DIR for its licences}
+  cp build-appimage/gp-update-helper "$app/gp-update-helper"
+  strip --strip-debug "$app/gp-update-helper"
+  [ -s "$upd/../../LICENSE" ] && [ -s "$upd/gp-update-helper/Source/monocypher/LICENCE.md" ] ||
+    fail "gnustep-packager's LICENSE or Monocypher's LICENCE.md not found from $upd"
+  updater_licences="$upd/../../LICENSE $upd/gp-update-helper/Source/monocypher/LICENCE.md"
+fi
 cp "$here/Info-gnustep.plist" "$app/Resources/Info-gnustep.plist"
 cp "$here/cocoaterminal.png" "$app/Resources/CocoaTerminal.png"
 
@@ -165,6 +175,10 @@ for file in "$notices"/*.txt; do
 done
 [ -f COPYING.LESSER ] || fail "COPYING.LESSER not found (run from the repo root)"
 cp COPYING.LESSER "$stage/metadata/licenses/CocoaTerminal-LGPL-2.1.txt"
+if [ -n "${updater_licences:-}" ]; then
+  cp "$upd/../../LICENSE" "$stage/metadata/licenses/gnustep-packager-LICENSE.txt"
+  cp "$upd/gp-update-helper/Source/monocypher/LICENCE.md" "$stage/metadata/licenses/monocypher-LICENCE.md"
+fi
 [ -s "$vterm_copyright" ] || fail "$vterm_copyright not found (set COT_LIBVTERM_COPYRIGHT to libvterm0's copyright file)"
 cp "$vterm_copyright" "$stage/metadata/licenses/libvterm-copyright.txt"
 

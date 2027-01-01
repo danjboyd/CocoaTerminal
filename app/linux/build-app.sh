@@ -30,7 +30,8 @@ cmake -S . -B "$build" -G Ninja \
   -DCMAKE_OBJC_COMPILER="$cc" -DCMAKE_OBJCXX_COMPILER="$cxx" \
   -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" -DCMAKE_OBJC_FLAGS="$maps" -DCMAKE_OBJCXX_FLAGS="$maps" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_SKIP_RPATH=ON \
-  -DCOCOATERMINAL_BUILD_APP=ON -DCOCOATERMINAL_BUILD_TESTS=OFF -DCOCOATERMINAL_BUILD_DEMO=OFF
+  -DCOCOATERMINAL_BUILD_APP=ON -DCOCOATERMINAL_BUILD_TESTS=OFF -DCOCOATERMINAL_BUILD_DEMO=OFF \
+  ${COCOATERMINAL_UPDATER_DIR:+-DCOCOATERMINAL_UPDATER_DIR="$COCOATERMINAL_UPDATER_DIR"}  # in-app updates, when given
 cmake --build "$build"
 [ -x "$build/CocoaTerminal" ] || { echo "build-app.sh: $build/CocoaTerminal was not built" >&2; exit 1; }
 echo "build-app.sh: built $build/CocoaTerminal"

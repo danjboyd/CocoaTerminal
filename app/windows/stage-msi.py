@@ -73,6 +73,19 @@ tabbing = os.path.join(os.path.dirname(os.path.abspath(exe)), "CocoaTerminalWind
 if not os.path.isfile(tabbing):
     fail(f"{tabbing} is missing: build the CocoaTerminalApp target, which builds it too")
 shutil.copy2(tabbing, os.path.join(app, "CocoaTerminalWindowTabbing.dll"))
+# In-app updates, when the build has them: gp-update-helper.exe beside the exe, where the updater looks, and the
+# licence texts of gnustep-packager (MIT) and the Monocypher code in the helper, from the checkout the build used.
+helper = os.path.join(os.path.dirname(os.path.abspath(exe)), "gp-update-helper.exe")
+if os.path.isfile(helper):
+    updater_dir = os.environ.get("COCOATERMINAL_UPDATER_DIR", "")
+    updater_licences = {os.path.join(updater_dir, "..", "..", "LICENSE"): "gnustep-packager-LICENSE.txt",
+                        os.path.join(updater_dir, "gp-update-helper", "Source", "monocypher", "LICENCE.md"):
+                            "monocypher-LICENCE.md"}
+    if not updater_dir or not all(os.path.isfile(path) for path in updater_licences):
+        fail("the build has gp-update-helper.exe: set COCOATERMINAL_UPDATER_DIR to the updater/objc it was built from")
+    shutil.copy2(helper, os.path.join(app, "gp-update-helper.exe"))
+    for source, name in updater_licences.items():
+        shutil.copy2(source, os.path.join(licenses, name))
 shutil.copy2(os.path.join(repo, "app", "linux", "Info-gnustep.plist"), os.path.join(app, "Resources", "Info-gnustep.plist"))
 shutil.copy2(os.path.join(repo, "app", "linux", "cocoaterminal.png"), os.path.join(app, "Resources", "CocoaTerminal.png"))
 shutil.copy2(os.path.join(repo, "app", "linux", "cocoaterminal.png"), os.path.join(stage, "metadata", "icons", "app.png"))
@@ -140,7 +153,8 @@ if themes_root:
             fail(f"{name} was built from {built}, but package.manifest.json's notice for it names {pinned or 'nothing'}")
         shutil.copytree(bundle, os.path.join(gs_dst, "Themes", f"{name}.theme"))
         themes[name] = folder
-queue = [exe, tabbing] + glob.glob(os.path.join(gs_dst, "Bundles", "**", "*.dll"), recursive=True)
+queue = [exe, tabbing] + ([helper] if os.path.isfile(helper) else [])
+queue += glob.glob(os.path.join(gs_dst, "Bundles", "**", "*.dll"), recursive=True)
 queue += glob.glob(os.path.join(gs_dst, "Themes", "**", "*.dll"), recursive=True)
 seen, bundled = set(), {}
 while queue:

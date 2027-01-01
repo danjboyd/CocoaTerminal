@@ -76,16 +76,22 @@ jobs:
           S="$RUNNER_TEMP/themes/WinUITheme"; mkdir -p "$S/licenses"
           cp -r WinUITheme.theme "$S/"; cp COPYING.LIB "$S/licenses/"; git rev-parse HEAD > "$S/COMMIT"
 
+      # Its updater code (GPUpdaterCore, GPUpdaterUI, gp-update-helper) is built into the app from here.
+      - name: gnustep-packager
+        run: git clone -q --depth 1 -b "$PACKAGER_TAG" https://github.com/danjboyd/gnustep-packager.git "$RUNNER_TEMP/gnustep-packager"
+
       - name: Build
         run: |
           S="$RUNNER_TEMP/trellis-stage"
           cmake -S . -B build2 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCOCOATERMINAL_BUILD_APP=ON \
             -DTRELLIS_INCLUDE_DIR="$(cygpath -m "$S/include")" \
             -DTRELLIS_LIBRARY="$(cygpath -m "$S/lib/libTrellis.dll.a")" \
-            -DTRELLIS_ENGINE_LIBRARY="$(cygpath -m "$S/lib/libTrellisEngine.dll.a")"
+            -DTRELLIS_ENGINE_LIBRARY="$(cygpath -m "$S/lib/libTrellisEngine.dll.a")" \
+            -DCOCOATERMINAL_UPDATER_DIR="$(cygpath -m "$RUNNER_TEMP/gnustep-packager/updater/objc")"
           cmake --build build2 --target CocoaTerminalApp
           grep -q 'COCOATERMINAL_PREFERENCES' build2/build.ninja || { echo "the app was built without Preferences"; exit 1; }
-          test -f build2/CocoaTerminal.exe
+          grep -q 'COCOATERMINAL_UPDATER' build2/build.ninja || { echo "the app was built without in-app updates"; exit 1; }
+          test -f build2/CocoaTerminal.exe && test -f build2/gp-update-helper.exe
 
       - name: WiX
         shell: pwsh
@@ -96,14 +102,12 @@ jobs:
           if ($hash -ne $env:WIX_SHA256) { throw "WiX download is $hash, not $env:WIX_SHA256" }
           Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'wix')
 
-      - name: gnustep-packager
-        run: git clone -q --depth 1 -b "$PACKAGER_TAG" https://github.com/danjboyd/gnustep-packager.git "$RUNNER_TEMP/gnustep-packager"
-
       # Build, stage and package only. Never `validate -Backend msi`: that installs the MSI and launches the app.
       - name: Package
         shell: pwsh
         env:
           COT_WIN_EXTRA_LICENSES: ${{ github.workspace }}\app\windows\extra-licenses
+          COCOATERMINAL_UPDATER_DIR: ${{ runner.temp }}\gnustep-packager\updater\objc
         run: |
           $msys = '${{ steps.msys2.outputs.msys2-location }}'.Replace('\', '/')
           $env:GP_GNUSTEP_CLI_ROOT = $msys
@@ -196,6 +200,8 @@ jobs:
       # manifest-check first: it stops on a mistake in the manifest before anything is built.
       - name: Package
         shell: pwsh
+        env:
+          COCOATERMINAL_UPDATER_DIR: ${{ runner.temp }}/gnustep-packager/updater/objc
         run: |
           $manifest = 'app/linux/package.manifest.json'
           $tool = "$env:RUNNER_TEMP/gnustep-packager/scripts"

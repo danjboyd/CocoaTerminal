@@ -159,6 +159,10 @@ jobs:
             libavahi-client-dev libavahi-common-dev \
             libx11-dev libxt-dev libxft-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxmu-dev
 
+      # The feed signer the publish step will use, checked against gnustep-packager's test vector. No key here.
+      - name: Update signer self-test
+        run: python3 -I app/release/sign-update-feed.py --self-test
+
       - name: gnustep-packager
         run: git clone -q --depth 1 -b "$PACKAGER_TAG" https://github.com/danjboyd/gnustep-packager.git "$RUNNER_TEMP/gnustep-packager"
 

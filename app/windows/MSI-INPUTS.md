@@ -1,6 +1,6 @@
 # CocoaTerminal.app on Windows: the MSI inputs
 
-This folder is the app's half of a gnustep-packager (v0.1.36) MSI: the manifest and the stage script. The MSI has
+This folder is the app's half of a gnustep-packager (v0.1.37) MSI: the manifest and the stage script. The MSI has
 been built and packaged from these files, **but no build of it has been installed or run yet**.
 
 ## Files

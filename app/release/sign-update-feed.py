@@ -58,7 +58,10 @@ def sign(key_file, message, work):
 
 
 def verify(public_b64, message, signature_b64, work):
-    raw = base64.b64decode(public_b64)
+    try:
+        raw = base64.b64decode(public_b64.strip(), validate=True)
+    except ValueError:
+        raw = b""
     if len(raw) != 32:
         fail("the public key isn't 32 bytes of base64")
     public_file = os.path.join(work, "public.pem")

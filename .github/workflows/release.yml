@@ -1,15 +1,25 @@
-# Builds CocoaTerminal's Windows MSI and Linux AppImage the way a release will: on clean runners, from pinned sources,
-# with gnustep-packager. Run by hand only, and it publishes nothing: the packages themselves are not uploaded, only
-# their SHA-256, the list of staged files and the packager's diagnostics, so the builds can be compared with others.
+# Builds CocoaTerminal's Windows MSI and Linux AppImage on clean runners, from pinned sources, with gnustep-packager.
+#
+# Run by hand (or on a branch push), it's a dry run and publishes nothing: only each package's SHA-256, the list of
+# staged files and the packager's diagnostics are kept, so builds can be compared.
+#
+# Pushing a tag app-v<version> releases the app. Library tags (v<version>) never do. The release path:
+# - checks that the tag is on main and names the version in both manifests;
+# - in the "release" environment, which holds the update signing key (secret COT_UPDATE_KEY_PEM): signs each update
+#   feed (app/release/sign-update-feed.py), then creates the GitHub release with the packages;
+# - last, in the "github-pages" environment: publishes the signed feeds at updates/<platform>/stable.json, so a copy
+#   of the app never sees a feed whose files aren't up yet.
+# Without the secret, or without feeds (updates off in the manifests), it stops before anything is published.
 #
 # The pins below match app/windows/package.manifest.json's notices; stage-msi.py refuses a theme whose commit differs.
-name: Release build (dry run)
+name: Release build
 
 on:
   workflow_dispatch:
   # While this job is being written: a manual run needs the file on the default branch. Removed before merging.
   push:
     branches: [release-job, appimage-job]
+    tags: ['app-v*']
 
 permissions:
   contents: read
@@ -18,7 +28,7 @@ env:
   TRELLIS_TAG: v0.14.8
   WINUI_TAG: 0.1.0-alpha20
   WINUI_COMMIT: 7e21568592387175f2c2a73787b358ccb8e7e509
-  PACKAGER_TAG: v0.1.36
+  PACKAGER_TAG: v0.1.37
   # gnustep-packager's own pin for WiX 3.11 (backends/msi/lib/msi.ps1).
   WIX_URL: https://github.com/wixtoolset/wix3/releases/download/wix3112rtm/wix311-binaries.zip
   WIX_SHA256: 2c1888d5d1dba377fc7fa14444cf556963747ff9a0a289a3599cf09da03b9e2e
@@ -127,7 +137,21 @@ jobs:
           Copy-Item dist/msi-packages/*.diagnostics.txt, dist/msi-packages/*.metadata.json, dist/msi-packages/*.provenance.json $out
           Copy-Item "$env:RUNNER_TEMP\toolchain.txt" $out
 
-      # The report only: the MSI isn't uploaded, as nothing is published before a release.
+      # A release keeps the package and its sidecars for the publish job; a dry run doesn't upload it.
+      - name: Keep the package (release only)
+        if: startsWith(github.ref, 'refs/tags/app-v')
+        uses: actions/upload-artifact@v6
+        with:
+          name: msi-package
+          path: |
+            dist/msi-packages/*.msi
+            dist/msi-packages/*.update-feed.json
+            dist/msi-packages/*.icon.png
+            dist/msi-packages/*.provenance.json
+          if-no-files-found: error
+          retention-days: 7
+
+      # The report only: a dry run doesn't upload the MSI itself.
       - name: Keep the report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
@@ -258,7 +282,22 @@ jobs:
           cp -r dist/logs "$out/logs" || true
           cp "$GP_GNUSTEP_CLI_ROOT/source-lock.json" "$out/" || true
 
-      # The report only: the AppImage isn't uploaded, as nothing is published before a release.
+      # A release keeps the package and its sidecars for the publish job; a dry run doesn't upload it.
+      - name: Keep the package (release only)
+        if: startsWith(github.ref, 'refs/tags/app-v')
+        uses: actions/upload-artifact@v6
+        with:
+          name: appimage-package
+          path: |
+            dist/packages/*.AppImage
+            dist/packages/*.AppImage.zsync
+            dist/packages/*.update-feed.json
+            dist/packages/*.icon.png
+            dist/packages/*.provenance.json
+          if-no-files-found: error
+          retention-days: 7
+
+      # The report only: a dry run doesn't upload the AppImage itself.
       - name: Keep the report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
@@ -267,3 +306,96 @@ jobs:
           path: ${{ runner.temp }}/report
           if-no-files-found: warn
           retention-days: 7
+
+  # Release only: checks, signs and creates the GitHub release. The key is a secret of the "release" environment (which
+  # can also require a reviewer's click); it exists only as a file in this job's temp folder, removed at the end.
+  release:
+    if: startsWith(github.ref, 'refs/tags/app-v')
+    needs: [msi, appimage]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag
+        run: |
+          version="${GITHUB_REF_NAME#app-v}"
+          for m in app/windows/package.manifest.json app/linux/package.manifest.json; do
+            got=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["package"]["version"])' "$m")
+            [ "$got" = "$version" ] || { echo "$m says $got, the tag says $version"; exit 1; }
+          done
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "the tag isn't on main"; exit 1; }
+          [ -f "app/release/notes/$version.md" ] || { echo "no release notes at app/release/notes/$version.md"; exit 1; }
+          echo "VERSION=$version" >>"$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/packages
+          pattern: '*-package'
+
+      # The source of every bundled library in both packages, published beside them. Stops if any is missing.
+      - name: Source archive
+        shell: pwsh
+        run: |
+          git clone -q --depth 1 -b $env:PACKAGER_TAG https://github.com/danjboyd/gnustep-packager.git "$env:RUNNER_TEMP/gnustep-packager"
+          $provenance = @(Get-ChildItem "$env:RUNNER_TEMP/packages/*-package/*.provenance.json").FullName
+          if ($provenance.Count -ne 2) { throw "expected two provenance files, found $($provenance.Count)" }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/sources" | Out-Null
+          & "$env:RUNNER_TEMP/gnustep-packager/scripts/collect-sources.ps1" -Provenance $provenance `
+            -OutputPath "$env:RUNNER_TEMP/sources/CocoaTerminal-$env:VERSION-sources.tar"
+          if ($LASTEXITCODE -ne 0) { throw "collect-sources failed ($LASTEXITCODE)" }
+          Remove-Item "$env:RUNNER_TEMP/packages/*-package/*.provenance.json"
+
+      - name: Sign the update feeds
+        env:
+          KEY_PEM: ${{ secrets.COT_UPDATE_KEY_PEM }}
+        run: |
+          [ -n "$KEY_PEM" ] || { echo "the release environment has no COT_UPDATE_KEY_PEM secret"; exit 1; }
+          python3 -I app/release/sign-update-feed.py --self-test
+          public=$(python3 -c 'import json,sys
+          keys={json.load(open(m)).get("updates",{}).get("publicEDKey","") for m in sys.argv[1:]}
+          assert len(keys)==1 and "" not in keys, "both manifests need the same updates.publicEDKey"
+          print(keys.pop())' app/windows/package.manifest.json app/linux/package.manifest.json)
+          export COT_UPDATE_KEY_FILE="$RUNNER_TEMP/update-key.pem"
+          trap 'rm -f "$COT_UPDATE_KEY_FILE"' EXIT
+          (umask 077; printf '%s\n' "$KEY_PEM" >"$COT_UPDATE_KEY_FILE")
+          mkdir -p "$RUNNER_TEMP/site/updates/windows" "$RUNNER_TEMP/site/updates/linux"
+          for pair in msi-package:windows appimage-package:linux; do
+            dir="$RUNNER_TEMP/packages/${pair%%:*}"
+            feeds=("$dir"/*.update-feed.json)
+            [ "${#feeds[@]}" = 1 ] && [ -f "${feeds[0]}" ] || { echo "$dir needs exactly one update feed"; exit 1; }
+            python3 -I app/release/sign-update-feed.py --feed "${feeds[0]}" --assets "$dir" --public-key "$public"
+            cp "${feeds[0]}" "$RUNNER_TEMP/site/updates/${pair##*:}/stable.json"
+          done
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "CocoaTerminal $VERSION" \
+            --notes-file "app/release/notes/$VERSION.md" \
+            "$RUNNER_TEMP"/packages/msi-package/* "$RUNNER_TEMP"/packages/appimage-package/* \
+            "$RUNNER_TEMP/sources/CocoaTerminal-$VERSION-sources.tar"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  # Release only, and last: the signed feeds go up once the release's files exist.
+  feeds:
+    if: startsWith(github.ref, 'refs/tags/app-v')
+    needs: release
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

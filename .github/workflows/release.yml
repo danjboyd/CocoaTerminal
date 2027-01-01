@@ -124,7 +124,7 @@ jobs:
           "$((Get-FileHash -Algorithm SHA256 $msi.FullName).Hash.ToLowerInvariant())  $($msi.Name)" | Tee-Object (Join-Path $out 'msi.sha256')
           Get-ChildItem -Recurse -File dist/msi-stage | ForEach-Object { $_.FullName.Substring((Resolve-Path dist/msi-stage).Path.Length + 1).Replace('\', '/') } |
             Sort-Object | Set-Content (Join-Path $out 'stage-files.txt')
-          Copy-Item dist/msi-packages/*.diagnostics.txt, dist/msi-packages/*.metadata.json $out
+          Copy-Item dist/msi-packages/*.diagnostics.txt, dist/msi-packages/*.metadata.json, dist/msi-packages/*.provenance.json $out
           Copy-Item "$env:RUNNER_TEMP\toolchain.txt" $out
 
       # The report only: the MSI isn't uploaded, as nothing is published before a release.

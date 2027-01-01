@@ -7,7 +7,7 @@
     "id": "com.danjboyd.CocoaTerminal",
     "name": "CocoaTerminal",
     "displayName": "CocoaTerminal",
-    "version": "0.1.1",
+    "version": "0.2.0",
     "manufacturer": "Daniel Boyd",
     "summary": "A small terminal built on the CocoaTerminal library",
     "license": "LGPL-2.1-or-later"
@@ -88,7 +88,7 @@
     "runtimeNotices": [
       {
         "name": "CocoaTerminal",
-        "version": "0.1.1",
+        "version": "0.2.0",
         "license": "LGPL-2.1-or-later",
         "source": "https://github.com/danjboyd/CocoaTerminal",
         "stageRelativePath": "metadata/licenses/CocoaTerminal-LGPL-2.1.txt",

@@ -60,6 +60,15 @@ extern char **environ;
 #include <pty.h>
 #endif
 #endif
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#endif
+#include <cstdio>
+#include <cstring>
+#if defined(_WIN32)
+#include <windows.h>
+#include <tlhelp32.h>
+#endif
 
 // The terminal queue's owner: -withTransportOwner: runs a block there, inline when already on it.
 static char COTTerminalOwnerKey;
@@ -1582,6 +1591,52 @@ static NSDictionary *COTCommandDictionary(const cot::TerminalGrid::ShellCommand 
   if ([_delegate respondsToSelector:@selector(terminalSession:didExitWithStatus:)]) {
     [_delegate terminalSession:self didExitWithStatus:status];
   }
+}
+#endif
+
+// A command running in the shell: a process other than the shell in the terminal's foreground (Unix), or any child
+// of the shell (Windows, where ConPTY has no foreground group). Main thread; a best guess for a warning, not a lock.
+#if defined(_WIN32)
+- (BOOL)hasRunningCommand {
+  if (!_running || _conpty == NULL) return NO;
+  DWORD shell = _conpty->processId();
+  HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return NO;
+  PROCESSENTRY32W entry;
+  entry.dwSize = sizeof(entry);
+  BOOL found = NO;
+  for (BOOL more = Process32FirstW(snapshot, &entry); more && !found; more = Process32NextW(snapshot, &entry)) {
+    found = entry.th32ParentProcessID == shell && entry.th32ProcessID != shell;
+  }
+  CloseHandle(snapshot);
+  return found;
+}
+#else
+- (BOOL)hasRunningCommand {
+  if (!_running || _childPid <= 0) return NO;
+  long foreground = -1;
+#if defined(__APPLE__)
+  struct kinfo_proc info;
+  size_t size = sizeof(info);
+  int name[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)_childPid};
+  if (sysctl(name, 4, &info, &size, NULL, 0) == 0 && size == sizeof(info)) foreground = info.kp_eproc.e_tpgid;
+#else
+  // /proc/<pid>/stat: after the name's closing ")": state, ppid, pgrp, session, tty_nr, tpgid (the foreground group).
+  char path[64];
+  snprintf(path, sizeof(path), "/proc/%ld/stat", (long)_childPid);
+  FILE *file = fopen(path, "r");
+  if (file == NULL) return NO;
+  char line[1024];
+  size_t length = fread(line, 1, sizeof(line) - 1, file);
+  fclose(file);
+  line[length] = '\0';
+  const char *end = strrchr(line, ')');
+  char state = 0;
+  long ppid = 0, group = 0, session = 0, tty = 0;
+  if (end == NULL || sscanf(end + 1, " %c %ld %ld %ld %ld %ld", &state, &ppid, &group, &session, &tty, &foreground) != 6)
+    return NO;
+#endif
+  return foreground > 0 && foreground != (long)_childPid;
 }
 #endif
 

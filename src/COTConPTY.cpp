@@ -186,6 +186,7 @@ struct ConPTYProcess::State {
   HANDLE input = INVALID_HANDLE_VALUE;   // we write the keyboard here
   HANDLE output = INVALID_HANDLE_VALUE;  // we read the screen here
   HANDLE process = NULL;
+  DWORD processId = 0;
   std::mutex consoleMutex;  // console
   std::mutex inputMutex;    // input
   // Held around each callback, and to set terminating: none runs after that. Recursive, as a callback may terminate().
@@ -358,6 +359,7 @@ std::unique_ptr<ConPTYProcess> ConPTYProcess::spawn(const std::vector<std::strin
   }
   CloseHandle(info.hThread);
   state->process = info.hProcess;
+  state->processId = info.dwProcessId;
 
   std::thread([state]() { state->readLoop(); }).detach();
   std::thread([state]() { state->watch(); }).detach();
@@ -397,6 +399,8 @@ void ConPTYProcess::resize(unsigned columns, unsigned rows) {
   size.Y = (SHORT)std::max(1u, std::min(rows, 32767u));
   PseudoConsole().resize(_state->console, size);
 }
+
+std::uint32_t ConPTYProcess::processId() const { return _state->processId; }
 
 void ConPTYProcess::terminate() {
   std::shared_ptr<State> state = _state;

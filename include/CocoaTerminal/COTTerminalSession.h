@@ -87,6 +87,10 @@ typedef NS_ENUM(NSInteger, COTTerminalEnqueueResult) {
 // isCleanupComplete says when the fd is closed and the child reaped.
 // On Windows -terminate ends the ConPTY process itself and reports no exit.
 - (void)terminate;
+// YES while a command, not just the shell, is running: on Unix a process group other than the shell's holds the
+// terminal's foreground; on Windows the shell has a child process (background jobs count there too). For a host's
+// "quit anyway?" warning, not for control: it's a snapshot. Main thread.
+- (BOOL)hasRunningCommand;
 // Compatibility: read what is ready and reap once, through the single reader.
 // Synchronous on the terminal queue; never call it from that queue (from a
 // delegate or parser callback running there): such a call is refused and

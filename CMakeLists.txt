@@ -381,6 +381,10 @@ if(COCOATERMINAL_BUILD_TESTS)
   set_target_properties(CocoaTerminalSessionShellTests PROPERTIES LINKER_LANGUAGE OBJCXX)
   target_link_libraries(CocoaTerminalSessionShellTests PRIVATE CocoaTerminal::CocoaTerminal)
   add_test(NAME CocoaTerminalSessionShellTests COMMAND CocoaTerminalSessionShellTests)
+  add_executable(CocoaTerminalRunningCommandTests tests/COTRunningCommandTests.mm)
+  set_target_properties(CocoaTerminalRunningCommandTests PROPERTIES LINKER_LANGUAGE OBJCXX)
+  target_link_libraries(CocoaTerminalRunningCommandTests PRIVATE CocoaTerminal::CocoaTerminal)
+  add_test(NAME CocoaTerminalRunningCommandTests COMMAND CocoaTerminalRunningCommandTests)
 
   # A real bash and vim in a window that changes size; skipped where they're missing.
   add_executable(CocoaTerminalResizeShellTests tests/COTResizeShellTests.mm)

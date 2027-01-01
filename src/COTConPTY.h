@@ -50,6 +50,9 @@ public:
   // Ends the shell, and its console in the background. No callback runs once it returns. Safe to repeat.
   void terminate();
 
+  // The shell's process id, for finding the commands it runs.
+  std::uint32_t processId() const;
+
   // The command line CreateProcess gets for argv: each argument quoted the way CommandLineToArgvW reads it back.
   static std::wstring commandLine(const std::vector<std::string> &argv);
 

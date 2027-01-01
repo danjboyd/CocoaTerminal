@@ -67,7 +67,12 @@ private:
   enum class State { Ground, Escape, Csi } state_ = State::Ground;
   std::string pending_;
   void finishCSI(std::string& out, char final);
-  char repeatable_ = 0;  // the last byte, if it was ASCII text
+  // REP's character: the last graphic character written, as its UTF-8 bytes (empty when a control or sequence came
+  // after it). A combining mark is kept with the character it follows, so REP repeats what was drawn.
+  std::string repeatable_;
+  std::string utf8_;         // a character's bytes so far, in ground state
+  std::size_t utf8Need_ = 0;  // how many more it needs
+  void groundByte(std::string& out, unsigned char c);
 };
 
 // The URL (http, https, ftp, file or mailto) whose text covers the given cell column of a line, or "" if none does.

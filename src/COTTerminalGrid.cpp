@@ -753,7 +753,7 @@ void FaintRewriter::finishCSI(std::string& out, char final) {
   // REP, the last character again: written out here, at most a row of it, and not passed on.
   if (final == 'b' && plain) {
     std::size_t count = std::max(1, std::atoi(parameters.c_str()));
-    if (repeatable_ != 0) out.append(std::min(count, maximumRepeat), repeatable_);
+    for (std::size_t i = 0; i < std::min(count, maximumRepeat) && !repeatable_.empty(); ++i) out += repeatable_;
     return;
   }
   // As xterm: without the mode CSI s saves the cursor, where ESC 7 does, and with parameters it's nothing.
@@ -774,6 +774,50 @@ void FaintRewriter::finishCSI(std::string& out, char final) {
          pending_.substr(end, 4) + final;
 }
 
+// A mark drawn on the character before it (combining diacriticals, variation selectors, the joiner), which REP
+// repeats with that character rather than alone.
+static bool IsCombining(std::uint32_t code) {
+  return (code >= 0x0300 && code <= 0x036f) || (code >= 0x1ab0 && code <= 0x1aff) ||
+         (code >= 0x1dc0 && code <= 0x1dff) || (code >= 0x20d0 && code <= 0x20ff) ||
+         (code >= 0xfe20 && code <= 0xfe2f) || (code >= 0xfe00 && code <= 0xfe0f) || code == 0x200d ||
+         (code >= 0xe0100 && code <= 0xe01ef);
+}
+
+// Text in ground state: passed on as it is (made valid UTF-8 later), and remembered for REP a whole character at a
+// time: ASCII, or a complete UTF-8 sequence that isn't a C1 control. Anything else forgets it.
+void FaintRewriter::groundByte(std::string& out, unsigned char c) {
+  out += static_cast<char>(c);
+  if (utf8Need_ > 0 && (c & 0xc0) == 0x80) {
+    utf8_ += static_cast<char>(c);
+    if (--utf8Need_ > 0) return;
+    const unsigned char lead = static_cast<unsigned char>(utf8_[0]);
+    std::uint32_t code = lead & (utf8_.size() == 2 ? 0x1f : utf8_.size() == 3 ? 0x0f : 0x07);
+    for (std::size_t i = 1; i < utf8_.size(); ++i) code = (code << 6) | (static_cast<unsigned char>(utf8_[i]) & 0x3f);
+    const bool overlong = (utf8_.size() == 2 && code < 0x80) || (utf8_.size() == 3 && code < 0x800) ||
+                          (utf8_.size() == 4 && code < 0x10000);
+    if (overlong || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) || (code >= 0x80 && code <= 0x9f)) {
+      repeatable_.clear();
+    } else if (IsCombining(code)) {
+      if (!repeatable_.empty() && repeatable_.size() < 32) repeatable_ += utf8_;
+    } else {
+      repeatable_ = utf8_;
+    }
+    utf8_.clear();
+    return;
+  }
+  if (utf8Need_ > 0) repeatable_.clear();  // a character cut short
+  utf8_.clear();
+  utf8Need_ = 0;
+  if (c >= 0x20 && c < 0x7f) {
+    repeatable_.assign(1, static_cast<char>(c));
+  } else if (c >= 0xc2 && c <= 0xf4) {  // kept until the character is whole: a combining mark keeps what's before it
+    utf8_ += static_cast<char>(c);
+    utf8Need_ = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+  } else {
+    repeatable_.clear();
+  }
+}
+
 std::string FaintRewriter::rewrite(const char* bytes, std::size_t length) {
   std::string out;
   out.reserve(length + 8);
@@ -783,16 +827,18 @@ std::string FaintRewriter::rewrite(const char* bytes, std::size_t length) {
     if (c == 0x1b) {  // starts a sequence, and ends one that wasn't finished
       state_ = State::Escape;
       pending_.clear();
+      if (utf8Need_ > 0) repeatable_.clear();  // a character cut short
+      utf8_.clear();
+      utf8Need_ = 0;
       continue;
     }
     if (state_ == State::Ground) {
-      out += static_cast<char>(c);
-      repeatable_ = c >= 0x20 && c < 0x7f ? static_cast<char>(c) : 0;
+      groundByte(out, c);
       continue;
     }
     if (c == 0x18 || c == 0x1a || c >= 0x80) {  // CAN, SUB, or no part of a sequence: it's over, and does nothing
       out += static_cast<char>(c);
-      repeatable_ = 0;
+      repeatable_.clear();
       state_ = State::Ground;
     } else if (c < 0x20) {  // a control inside a sequence acts at once, and the sequence goes on
       out += static_cast<char>(c);
@@ -801,7 +847,7 @@ std::string FaintRewriter::rewrite(const char* bytes, std::size_t length) {
         if (pending_.size() < 1024) pending_ += static_cast<char>(c);
       } else {
         finishCSI(out, static_cast<char>(c));
-        repeatable_ = 0;
+        repeatable_.clear();
         state_ = State::Ground;
       }
     } else if (c < 0x30) {
@@ -818,7 +864,7 @@ std::string FaintRewriter::rewrite(const char* bytes, std::size_t length) {
         out += static_cast<char>(c);
       }
       if (c == 'c' && pending_.empty()) sideMargins = false;
-      repeatable_ = 0;
+      repeatable_.clear();
       state_ = State::Ground;
     }
   }

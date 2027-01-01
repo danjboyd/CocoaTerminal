@@ -613,7 +613,14 @@ static unsigned long ReportedPid(COTTerminalView *view) {
     COTTerminalView *view = [first terminalView];
     BOOL routed = RouteReaches("L8", [first window], view);
     Type(view, @"clear; echo WORD-ABC\r");
-    BOOL shown = WaitFor(5, ^BOOL { return ScreenHas(view, @"WORD-ABC"); });
+    // Wait for the output line itself: the echoed command line holds the word as soon as it's typed, before the
+    // output arrives, so waiting for the word anywhere on screen could read the lines too early.
+    BOOL shown = WaitFor(5, ^BOOL {
+      for (NSString *line in [[view session] visibleLines]) {
+        if ([line hasPrefix:@"WORD-ABC"]) return YES;
+      }
+      return NO;
+    });
     NSArray *lines = [[view session] visibleLines];
     NSInteger row = -1;
     for (NSUInteger i = 0; i < [lines count]; ++i) {

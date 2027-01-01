@@ -26,6 +26,7 @@ permissions:
 
 env:
   TRELLIS_TAG: v0.14.8
+  TRELLIS_COMMIT: f26e9c1258e6903e741ac7dab3189f1122180dd9
   WINUI_TAG: 0.1.0-alpha20
   WINUI_COMMIT: 7e21568592387175f2c2a73787b358ccb8e7e509
   PACKAGER_TAG: v0.1.37
@@ -69,6 +70,7 @@ jobs:
       - name: Trellis
         run: |
           git clone -q --depth 1 -b "$TRELLIS_TAG" https://github.com/danjboyd/gnustep-trellis.git "$RUNNER_TEMP/trellis"
+          test "$(git -C "$RUNNER_TEMP/trellis" rev-parse HEAD)" = "$TRELLIS_COMMIT" || { echo "tag $TRELLIS_TAG is not $TRELLIS_COMMIT"; exit 1; }
           cd "$RUNNER_TEMP/trellis"
           make -j4 hot_reload=no TOOL_NAME= APP_NAME= messages=yes CC=clang CXX=clang++ OBJCXX=clang++ \
             "ADDITIONAL_OBJCFLAGS=-DHAVE_MODE_T"
@@ -220,6 +222,7 @@ jobs:
         run: |
           set +u; . "$GNUSTEP_SH"
           git clone -q --depth 1 -b "$TRELLIS_TAG" https://github.com/danjboyd/gnustep-trellis.git "$RUNNER_TEMP/trellis"
+          test "$(git -C "$RUNNER_TEMP/trellis" rev-parse HEAD)" = "$TRELLIS_COMMIT" || { echo "tag $TRELLIS_TAG is not $TRELLIS_COMMIT"; exit 1; }
           cmp "$RUNNER_TEMP/trellis/COPYING.LIB" app/linux/licences/trellis-COPYING.LIB.txt
           cd "$RUNNER_TEMP/trellis"
           make -j"$(nproc)" hot_reload=no
@@ -261,17 +264,6 @@ jobs:
           check fedora:42 "mesa-libEGL mesa-libGL mesa-dri-drivers"
           exit "$status"
 
-      # The source of every bundled library, as a release needs it. The archive isn't kept, only its list.
-      - name: Sources
-        shell: pwsh
-        run: |
-          $provenance = @(Get-ChildItem dist/packages/*.provenance.json).FullName
-          & "$env:RUNNER_TEMP/gnustep-packager/scripts/collect-sources.ps1" -Provenance $provenance `
-            -OutputPath "$env:RUNNER_TEMP/sources/CocoaTerminal-sources.tar" -AllowMissing
-          $out = "$env:RUNNER_TEMP/report"; New-Item -ItemType Directory -Force $out | Out-Null
-          tar -xf "$env:RUNNER_TEMP/sources/CocoaTerminal-sources.tar" -C "$env:RUNNER_TEMP/sources"
-          Copy-Item (Get-ChildItem -Recurse "$env:RUNNER_TEMP/sources" -Filter SOURCES.md | Select-Object -First 1) $out
-
       - name: Report
         if: ${{ !cancelled() }}
         run: |
@@ -307,11 +299,66 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  # The source of every library bundled in both packages, as a release publishes it beside them. Runs on dry runs too,
+  # so a missing source shows before a tag: collect-sources.ps1 finds Ubuntu's and MSYS2's packages itself, and
+  # app/release/release-sources.py fetches the rest (the GNUstep toolchain's, Trellis, WinUITheme and CocoaTerminal,
+  # which holds the vendored window tabbing) from GitHub by exact commit. No -AllowMissing: a missing source stops it.
+  # toolchain-sources.json and source-lock.json there describe the AppImage's toolchain: replace both when it moves.
+  sources:
+    needs: [msi, appimage]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/reports
+          pattern: '*-report'
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          git clone -q --depth 1 -b $env:PACKAGER_TAG https://github.com/danjboyd/gnustep-packager.git "$env:RUNNER_TEMP/gnustep-packager"
+          $provenance = @(Get-ChildItem "$env:RUNNER_TEMP/reports/*-report/*.provenance.json").FullName
+          if ($provenance.Count -ne 2) { throw "expected two provenance files, found $($provenance.Count)" }
+          $version = (Get-Content app/linux/package.manifest.json -Raw | ConvertFrom-Json).package.version
+          $extra = "$env:RUNNER_TEMP/extra-sources"
+          python3 -I app/release/release-sources.py $extra $env:TRELLIS_COMMIT $env:WINUI_COMMIT @provenance
+          if ($LASTEXITCODE -ne 0) { throw "release-sources failed ($LASTEXITCODE)" }
+          $out = "$env:RUNNER_TEMP/sources"; New-Item -ItemType Directory -Force $out | Out-Null
+          & "$env:RUNNER_TEMP/gnustep-packager/scripts/collect-sources.ps1" -Provenance $provenance `
+            -ToolchainSources "$extra/toolchain/SOURCES.json", "$extra/app/SOURCES.json" `
+            -OutputPath "$out/CocoaTerminal-$version-sources.tar"
+          if ($LASTEXITCODE -ne 0) { throw "collect-sources failed ($LASTEXITCODE)" }
+          $list = "$env:RUNNER_TEMP/sources-report"; New-Item -ItemType Directory -Force $list | Out-Null
+          tar -xf "$out/CocoaTerminal-$version-sources.tar" -C $list --wildcards '*SOURCES.md'
+          Get-ChildItem -Recurse $list -Filter SOURCES.md | Select-Object -First 1 | Move-Item -Destination "$list/SOURCES.md"
+          "$((Get-FileHash -Algorithm SHA256 "$out/CocoaTerminal-$version-sources.tar").Hash.ToLowerInvariant())  CocoaTerminal-$version-sources.tar" |
+            Tee-Object "$list/sources.sha256"
+
+      - name: Keep the list
+        uses: actions/upload-artifact@v6
+        with:
+          name: sources-report
+          path: |
+            ${{ runner.temp }}/sources-report/SOURCES.md
+            ${{ runner.temp }}/sources-report/sources.sha256
+          retention-days: 7
+
+      - name: Keep the archive (release only)
+        if: startsWith(github.ref, 'refs/tags/app-v')
+        uses: actions/upload-artifact@v6
+        with:
+          name: sources-archive
+          path: ${{ runner.temp }}/sources/*.tar
+          if-no-files-found: error
+          retention-days: 3
+
   # Release only: checks, signs and creates the GitHub release. The key is a secret of the "release" environment (which
   # can also require a reviewer's click); it exists only as a file in this job's temp folder, removed at the end.
   release:
     if: startsWith(github.ref, 'refs/tags/app-v')
-    needs: [msi, appimage]
+    needs: [msi, appimage, sources]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -337,18 +384,15 @@ jobs:
           path: ${{ runner.temp }}/packages
           pattern: '*-package'
 
-      # The source of every bundled library in both packages, published beside them. Stops if any is missing.
-      - name: Source archive
-        shell: pwsh
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources-archive
+          path: ${{ runner.temp }}/sources
+
+      - name: Check the source archive
         run: |
-          git clone -q --depth 1 -b $env:PACKAGER_TAG https://github.com/danjboyd/gnustep-packager.git "$env:RUNNER_TEMP/gnustep-packager"
-          $provenance = @(Get-ChildItem "$env:RUNNER_TEMP/packages/*-package/*.provenance.json").FullName
-          if ($provenance.Count -ne 2) { throw "expected two provenance files, found $($provenance.Count)" }
-          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/sources" | Out-Null
-          & "$env:RUNNER_TEMP/gnustep-packager/scripts/collect-sources.ps1" -Provenance $provenance `
-            -OutputPath "$env:RUNNER_TEMP/sources/CocoaTerminal-$env:VERSION-sources.tar"
-          if ($LASTEXITCODE -ne 0) { throw "collect-sources failed ($LASTEXITCODE)" }
-          Remove-Item "$env:RUNNER_TEMP/packages/*-package/*.provenance.json"
+          test -f "$RUNNER_TEMP/sources/CocoaTerminal-$VERSION-sources.tar" || { echo "no source archive for $VERSION"; exit 1; }
+          rm -f "$RUNNER_TEMP"/packages/*-package/*.provenance.json
 
       - name: Sign the update feeds
         env:

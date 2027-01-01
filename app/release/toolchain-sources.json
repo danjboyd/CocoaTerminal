@@ -1,0 +1,530 @@
+{
+ "formatVersion": 1,
+ "release": "v0.1.16",
+ "target": "linux-ubuntu2404-amd64-clang",
+ "recipes": [
+  {
+   "path": "recipes/source-lock.json",
+   "sha256": "25b076acc16eaac5d2bc55ba84326f09d12ef3a34f986e03f1142a0b1f650c0d"
+  },
+  {
+   "path": "recipes/gnustep-cli-new-0a00db68a5821550e3068d55f253667eb5439568.tar.gz",
+   "sha256": "1cd3dc2e7c88cdaf3b5e7e1b387db078574cf3394f4b833b35410236bc102326"
+  }
+ ],
+ "inputs": {
+  "libobjc2": {
+   "path": "sources/libobjc2-b67709ad7851973fde127022d8ac6a710c82b1d5.tar.gz",
+   "sha256": "bd620dd4d5582b236687d0d081531483834fde293f1331c9193732d13097cb08",
+   "url": "https://github.com/gnustep/libobjc2",
+   "commit": "b67709ad7851973fde127022d8ac6a710c82b1d5",
+   "license": "MIT",
+   "patches": [
+    {
+     "path": "patches/libobjc2/0001-Build-block-trampolines-with-an-external-blocks-runtime.patch",
+     "sha256": "a572d628ef80b647a325cb05907069d1809df42dce5f9a680e316930734d9df3"
+    }
+   ]
+  },
+  "libdispatch": {
+   "path": "sources/swift-corelibs-libdispatch-4ce40128f607a6eb7b58077a06b7464c1518a30d.tar.gz",
+   "sha256": "f391fffac342cccbd0ceff484a62d74abada28e87ed7d40882c47523770a09bb",
+   "url": "https://github.com/swiftlang/swift-corelibs-libdispatch",
+   "commit": "4ce40128f607a6eb7b58077a06b7464c1518a30d",
+   "license": "Apache-2.0",
+   "patches": []
+  },
+  "tools-make": {
+   "path": "sources/tools-make-50cf9619e672fb2ff6825f239b5a172c5dc55630.tar.gz",
+   "sha256": "1789a3a348177abd0be675047cd22b7ea4cf6f1aa3a0dc422a7fab2f2be26c45",
+   "url": "https://github.com/gnustep/tools-make",
+   "commit": "50cf9619e672fb2ff6825f239b5a172c5dc55630",
+   "license": "GPL-3.0-or-later",
+   "patches": []
+  },
+  "libs-base": {
+   "path": "sources/libs-base-d898f703e618b86f9b7ecb0f05a257cb6ed3ffac.tar.gz",
+   "sha256": "d1a556dcf89f32d408d83adb26cb660e64c0e22698bc8c2b11c69ce4524bb9a6",
+   "url": "https://github.com/gnustep/libs-base",
+   "commit": "d898f703e618b86f9b7ecb0f05a257cb6ed3ffac",
+   "license": "LGPL-2.1-or-later",
+   "patches": [
+    {
+     "path": "patches/libs-base/0001-Turn-on-strict-host-verification-by-default.patch",
+     "sha256": "f1a8a5a5ce5f288c5325e5ab0c636e76054002eec2ce76f00b3862d787c73c0f"
+    },
+    {
+     "path": "patches/libs-base/0002-Fix-error-message-and-disable-server-validation-fo.patch",
+     "sha256": "81f9478edf50d8ecbbac6566bdeb2bd2968414663e587c4ca4de2fdcfc3fd659"
+    },
+    {
+     "path": "patches/libs-base/0003-More-TLS-improvements.patch",
+     "sha256": "fa8861096cfb476130e0af8d773be2953c20df92454bd8d2be9b9167e217dc82"
+    },
+    {
+     "path": "patches/libs-base/0004-Improve-TLS-handling.patch",
+     "sha256": "e0e5241a6e137fd54e370b3a698627ab42d52df829b9d989c4ef41246076a92e"
+    },
+    {
+     "path": "patches/libs-base/0005-Add-notification-for-verify-failure.patch",
+     "sha256": "67790903ed79fc544eee1319d346c5b942cb7e3b0721fe97cbf2f4bfd8fca9dd"
+    },
+    {
+     "path": "patches/libs-base/0006-tweak-tls-notification-posting.patch",
+     "sha256": "4904926e1a5b24a83ab647aa1fe43e8c82e7107dde04401e1ba0e6a160d3167b"
+    },
+    {
+     "path": "patches/libs-base/0007-Security-improvement.patch",
+     "sha256": "e2aaf06465b1622fb1312faa4e49aed37823061cd140d4083f9084f68aa9c5e8"
+    },
+    {
+     "path": "patches/libs-base/0008-Fix-for-TLS-host-verification-when-we-have-a-host-ad.patch",
+     "sha256": "93ccc028d223452db6bd99f4066a3644e7364270b13039c35308491c7de1c9dc"
+    }
+   ]
+  },
+  "libs-corebase": {
+   "path": "sources/libs-corebase-e5983493d5ddf9c5b7e562f166855d9517a3f179.tar.gz",
+   "sha256": "2cedf89255e874c2d4de7cb24d4ec25f51a3996c45361443815e7eb256e1851a",
+   "url": "https://github.com/gnustep/libs-corebase",
+   "commit": "e5983493d5ddf9c5b7e562f166855d9517a3f179",
+   "license": "LGPL-2.1-or-later",
+   "patches": []
+  },
+  "libs-gui": {
+   "path": "sources/libs-gui-7892137bdedd007eba8425f766e41481ddb4fda6.tar.gz",
+   "sha256": "3f10d10a2ca337c03145e3db9dff6b1662ca0c56ff59afd4b4365707b8a98c94",
+   "url": "https://github.com/gnustep/libs-gui",
+   "commit": "7892137bdedd007eba8425f766e41481ddb4fda6",
+   "license": "LGPL-2.1-or-later",
+   "patches": []
+  },
+  "libs-gui-patched": {
+   "path": "sources/libs-gui-7892137bdedd007eba8425f766e41481ddb4fda6.tar.gz",
+   "sha256": "3f10d10a2ca337c03145e3db9dff6b1662ca0c56ff59afd4b4365707b8a98c94",
+   "url": "https://github.com/gnustep/libs-gui",
+   "commit": "7892137bdedd007eba8425f766e41481ddb4fda6",
+   "license": "LGPL-2.1-or-later",
+   "patches": [
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0001-Attach-combo-popups-and-tooltips-to-owner-window.patch",
+     "sha256": "937a4302f80de87f61b43191934223373aa8f3e332f830cba554c79215091f95"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0002-Theme-can-enable-GUI-drawn-window-decorations.patch",
+     "sha256": "9652aae5c4d6d3d3c568d02b7684d853eac4c3264d9e3a3b242ffba6347b9a30"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0003-NSPopover-accept-a-controller-that-has-its-own-view.patch",
+     "sha256": "e735ce9b9ebdfee583ff2f89ba7a8faee8aa7ef681912e86f6714019b68ad47f"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0004-NSPopover-draw-the-panel-through-the-theme.patch",
+     "sha256": "1bebf04912cd2eca43ff5678e22ea4742f79813fc1fa3cda334e4ec22ffcc614"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0005-NSPopover-let-the-panel-become-key-and-survive-close.patch",
+     "sha256": "bf83bad228756fd30fc54cfc411b859ecee49632669562e5df96b74bb466abb2"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0006-NSPopover-place-the-panel-next-to-the-positioning-rect.patch",
+     "sha256": "4e07e19b9ba69d3c6c1d28796902059528b3c73655b6ca310c51ff49db3fb632"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0007-NSTextView-dont-flicker-the-cursor-while-typing.patch",
+     "sha256": "e033eff7d55e090430486353aa46456950bb7c82176d920eec67bb48d37b5a18"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0008-NSProgressIndicator-animate-during-event-tracking.patch",
+     "sha256": "9fa0933fe26807b61f48473b30ad2c9c2577f3864ea00d7db7e08d52800d8e27"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0009-GSTheme-retain-table-row-text-color.patch",
+     "sha256": "0e9843c41704cf00886499b10aac20c53793b114d188633ab0e4595dac35a5b7"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0010-NSToolbar-relayout-items-on-mode-change.patch",
+     "sha256": "c2c12e20aac402f4e6d31c047fb2b52a39c2e59df29586a198c24ba73a367ea2"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0011-NSToolbar-animate-visible-show-and-hide.patch",
+     "sha256": "4a68433d6467b4af42a63932125ff814fb6205a15a69496e7925c655e95ef0bb"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0012-GSTheme-capture-override-originals-at-activation.patch",
+     "sha256": "9dd374fb1f76db25774f1ca46ae470a27f91e83118f1bb29f7a535f5d859ac58"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0013-Add-NSView-viewDidHide-and-viewDidUnhide.patch",
+     "sha256": "18f9e49eb9f97eb902b0ca834fbb5cdcaaa8018df8d68a6dfe6d3c035c4581f5"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0014-NSOpenGLView-update-the-context-when-the-view-is-hid.patch",
+     "sha256": "5ec9b41602185123cf52f3e491e9f1517f75282cd74e6de1df846e7595975570"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0015-NSOpenGLView-clear-the-drawable-when-the-view-leaves.patch",
+     "sha256": "c7e44f41b2248be858b6e04f87ecb44d9cdc3a9603976121351cc2992a3b4ea3"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0016-Tests-NSOpenGLView-follows-hiding-moves-and-removal.patch",
+     "sha256": "d6385be5289ea59d7b76b76df5f359ffac7da89724ef2fd7eac83e886697333a"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0017-GSLayoutManager-sanity-checks-only-when-defined.patch",
+     "sha256": "70af6c76eb65817cddd1083f455e1ca01315f662d2813b9c18e1abfd8e645f31"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0018-NSToolbar-remove-observer-without-reading-the-window-back.patch",
+     "sha256": "21ba568378f65f1071a74fba580abe506f76ea4876eb99649a3b5224bfff0a2e"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0019-NSMenuView-menus-taller-than-the-screen-fit-it-and-scroll.patch",
+     "sha256": "773d31b1465668d023cdc4c28cffbc215db6bcb32a838aba04f5f8e47b657251"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0020-NSAttributedString-substitute-a-font-by-its-name-not.patch",
+     "sha256": "46c3281044068238e186e1304c93dc4551916521e1e225989bfeda770d9fdd22"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0021-Parse-and-match-the-Command-modifier-in-key-bindings.patch",
+     "sha256": "741e0d4b4c267419ab20aa419f23fa8f20661179b7573b1aadbb1618327f89bd"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0022-Tests-GSLayoutManager-sanity-checks-stay-out-of-norm.patch",
+     "sha256": "1953c99cc7107dcdb1de0a6b0476dabd9938ea5ccb1e39462bef90405e3c9315"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0023-NSCell-cache-the-paragraph-styles-used-for-typing-at.patch",
+     "sha256": "e964642f85ba673ffdd380c188664cb76fa35fa7a0c1ffffb0877db7a5e3fca5"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0024-Release-the-typing-attributes-cells-draw-text-with.patch",
+     "sha256": "bc19959b7f2d5ea34b1befc292bee5e64c6880334603a0ea108a741ccee10e9f"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0025-Fix-prevent-unbounded-recursion-when-autohidesScroll.patch",
+     "sha256": "28a95fc615f80bf800a695c584594e8aa696eba20895826a30e5fe5fb9bc3195"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0026-Fix-NSView-convertRect-toView-ignores-the-view-hiera.patch",
+     "sha256": "8b90aadab7f111262b4cd626a4f3b6316c409dce7ad6851a31db723dc1a96700"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0027-NSSegmentedCell-release-the-typing-attributes-drawSe.patch",
+     "sha256": "7d08b9343a489c386ed2c4659885f75004d1b5b1687a590ab3f0f6f5d42aa0cf"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0028-NSSegmentedCell-place-a-segment-s-label-by-the-cell-.patch",
+     "sha256": "722ba394ea59880249df0a9b114d762da999eac6acdf068d245e2460a0f9491c"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0029-NSView-return-a-rect-unchanged-between-a-view-in-a-w.patch",
+     "sha256": "5a3fa598cd0b040521cc20efb676a723f46b7be96267e5c41e995b4525493789"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0030-NSScrollView-overlay-scrollers-take-no-space-when-de.patch",
+     "sha256": "087e63b683534abef84a7f695d48b95e4688beb3fbb0c66822b9ba7d8f07cab9"
+    },
+    {
+     "path": "patches/carry/libs-gui/linux-7892137b/0031-NSAttributedString-substitute-fonts-for-characters-o.patch",
+     "sha256": "99068db8cbf52d1452bdd7201d22730a9e578afdd7dab3007bef9ab762e41fc8"
+    }
+   ]
+  },
+  "libs-back": {
+   "path": "sources/libs-back-bf3b3ced525f08415a20d109f05be1f91492414c.tar.gz",
+   "sha256": "69f7ca8e404de372fa3ce11dadefa8a51c18bc73bdf3ef1e324c130d359f0d26",
+   "url": "https://github.com/gnustep/libs-back",
+   "commit": "bf3b3ced525f08415a20d109f05be1f91492414c",
+   "license": "LGPL-2.1-or-later",
+   "patches": []
+  },
+  "libs-back-patched": {
+   "path": "sources/libs-back-bf3b3ced525f08415a20d109f05be1f91492414c.tar.gz",
+   "sha256": "69f7ca8e404de372fa3ce11dadefa8a51c18bc73bdf3ef1e324c130d359f0d26",
+   "url": "https://github.com/gnustep/libs-back",
+   "commit": "bf3b3ced525f08415a20d109f05be1f91492414c",
+   "license": "LGPL-2.1-or-later",
+   "patches": [
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0001-Cairo-surface-dimension-fix.patch",
+     "sha256": "7576b0c2abb5df93fe110c8f3d12ff869e1b487da56afb00bfe10653d1b1ab67"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0002-GSBackChecksOffsetsWithoutNetRequests.patch",
+     "sha256": "5ecba916702b8b32418390b2cb51af1774405605229162a85920614d515370ed"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0003-Include-xpbs-for-Wayland-gpbs-builds.patch",
+     "sha256": "d4616f4e3eaee7ad73a5c9241ebe502e305066c118f0aa5956d81f1ce791eaa1"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0004-Client-side-decorations-and-window-types.patch",
+     "sha256": "3707f189696d05fdf47b7e438a2ba0e181e89bedfb9c2ea937c66cef140f0413"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0005-Keep-a-window-s-contents-while-it-is-resized.patch",
+     "sha256": "c3077e44a16f8ac7af392b4fca83636581b301cf683bce2ab1bb42891cbbc1fe"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0006-Resize-from-a-band-round-the-visible-part.patch",
+     "sha256": "c529ecc0eab0f521c50a40ee9a3fa77ef31b28268eb45edc27a5dccfcf6642cf"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0007-gpbs-refresh-foreign-types-and-time-out-INCR.patch",
+     "sha256": "e8a65bf8c95b40e0d31b3fa5088bb42f61f7b193cb494b5ee78eb11226784b09"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0008-A-lighter-shorter-shadow-while-a-window-isnt-key.patch",
+     "sha256": "72f3c03bfa75090de8199c5ef7e884b6b5bae14d8febea582bf4a82db5abf24e"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0009-x11-hide-clip-and-destroy-an-OpenGL-views-X-window.patch",
+     "sha256": "fe5907da7e03258e85e44a66c076494336e51b06b20082a9f86381fb37347d1c"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0010-x11-load-libGL-at-run-time.patch",
+     "sha256": "424f4159fd833491450ad80c139121df0d1216bb7646e7a75397646ed4df0efc"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0011-x11-withdraw-a-menu-window-mapped-after-it-was-ordered-out.patch",
+     "sha256": "3cfd7699c646d9a55b31685559de50ccf0898797d4619998fa66a4cc5aadd356"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0012-Add-a-plain-Xlib-image-layer-to-replace-wraster.patch",
+     "sha256": "429d779f4c7f627c6d3ba7934bcb3133f514deeea296b5a1304d93bd6c504fb9"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0013-Add-enable-wraster-configure-option.patch",
+     "sha256": "af3e2d7007efebe8700770bc242bab730dfd0460f45ec18e0816dad346d68a6e"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0014-Build-the-x11-server-without-wraster-by-default.patch",
+     "sha256": "076f627eb0a9cc90f8962c7df9880d571896277ad0151adf939d10a59073e1f8"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0015-x11-don-t-stack-a-window-against-the-focus-when-no-w.patch",
+     "sha256": "83617c135639a8fd555cc769a6cc4c0f9cd135f74fbb48e81c4e6e8e03b115d3"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0016-x11-don-t-write-_NET_WM_USER_TIME-0-when-there-is-no.patch",
+     "sha256": "3aceeb0c1cfe48f7dc7184d5520148f207bf307471d986ea2e11e7f2e80a10ca"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0017-x11-don-t-wait-for-an-off-screen-probe-window-that-n.patch",
+     "sha256": "305905271b83e91961e02585f48d5bf8d0f12c25abee87d7e3fd9bace9984444"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0018-x11-cairo-finish-the-window-s-cairo-surface-before-d.patch",
+     "sha256": "1ac37ea1108234a0f7a74074948db1c0fd8d43163b08fb211dab8413680b8e33"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0019-x11-cairo-finish-a-non-retained-window-s-surface-bef.patch",
+     "sha256": "bc577926094d8130365d063f905dba53bbb5f27da4a9854cf14409191743bf24"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0020-x11-cairo-finish-every-surface-on-a-window-before-de.patch",
+     "sha256": "7a7434d75217fd99bfafa560fd551daf36293beda993bb461ba74b9008fdf208"
+    },
+    {
+     "path": "patches/carry/libs-back/linux-bf3b3ced/0021-Tests-x11-closesurfaces-every-backing-type-closed-pl.patch",
+     "sha256": "348b99bfdb8c8d9bbe3fe78f40fbd64e358334206ac455e92685fd78d3fcc372"
+    }
+   ]
+  }
+ },
+ "artifacts": [
+  {
+   "name": "toolchain",
+   "files": [
+    {
+     "path": "lib/libBlocksRuntime.so.0",
+     "sha256": "2a0fe1d86f00390adb357493d18ca14d48e5497c16fb13d41b94f31d2fefa367",
+     "buildId": "9be7a1b962db4a57adcb68f8ee8a4b9a32c98d00",
+     "inputs": [
+      "libdispatch",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "lib/libobjc.so.4.6",
+     "sha256": "5a0101a2738957e629056fefa6ac1f367f31b538316c8c77ba4a6915e37a666a",
+     "buildId": "9634529f3ac8e86f6d7fa04181b363c7e6f27d46",
+     "inputs": [
+      "libobjc2",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "lib/libobjc.so",
+     "sha256": "5a0101a2738957e629056fefa6ac1f367f31b538316c8c77ba4a6915e37a666a",
+     "buildId": "9634529f3ac8e86f6d7fa04181b363c7e6f27d46",
+     "inputs": [
+      "libobjc2",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "lib/libobjc.so.4",
+     "sha256": "5a0101a2738957e629056fefa6ac1f367f31b538316c8c77ba4a6915e37a666a",
+     "buildId": "9634529f3ac8e86f6d7fa04181b363c7e6f27d46",
+     "inputs": [
+      "libobjc2",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "lib/libdispatch.so",
+     "sha256": "1a483c303fa4d1b837ff38c714c1a6062b29635d10d7ee101814afe0aa07087f",
+     "buildId": "831c2178b49b3c6e4c9a57d1b9bbeb5cd7959782",
+     "inputs": [
+      "libdispatch",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "lib/libBlocksRuntime.so",
+     "sha256": "2a0fe1d86f00390adb357493d18ca14d48e5497c16fb13d41b94f31d2fefa367",
+     "buildId": "9be7a1b962db4a57adcb68f8ee8a4b9a32c98d00",
+     "inputs": [
+      "libdispatch",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-base.so",
+     "sha256": "f933a015646e26b193becb7e5b175f047fb51cc3892c46053dc9ab410d805cb2",
+     "buildId": "0a80b4721b73b913d2ab61bfe6f11248d501bd0d",
+     "inputs": [
+      "libs-base",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-gui.so.0.32",
+     "sha256": "65f16eff787c74e311d1fc275ff1bba5d4368ec7d49bcf7f8edec040485ff391",
+     "buildId": "c90c2e58f4ea50f7c26f43ac63d1e5fb54a56452",
+     "inputs": [
+      "libs-gui",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-base.so.1.31.1",
+     "sha256": "f933a015646e26b193becb7e5b175f047fb51cc3892c46053dc9ab410d805cb2",
+     "buildId": "0a80b4721b73b913d2ab61bfe6f11248d501bd0d",
+     "inputs": [
+      "libs-base",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-corebase.so.0.2",
+     "sha256": "a3a95838a7e1b98d0e1aac9c771857388e137306ea9e77d0de9b1a058aec1245",
+     "buildId": "b411a7943d79808cc494065f4003c49556159b4d",
+     "inputs": [
+      "libs-corebase",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-gui.so",
+     "sha256": "65f16eff787c74e311d1fc275ff1bba5d4368ec7d49bcf7f8edec040485ff391",
+     "buildId": "c90c2e58f4ea50f7c26f43ac63d1e5fb54a56452",
+     "inputs": [
+      "libs-gui",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-gui.so.0.32.0",
+     "sha256": "65f16eff787c74e311d1fc275ff1bba5d4368ec7d49bcf7f8edec040485ff391",
+     "buildId": "c90c2e58f4ea50f7c26f43ac63d1e5fb54a56452",
+     "inputs": [
+      "libs-gui",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-base.so.1.31",
+     "sha256": "f933a015646e26b193becb7e5b175f047fb51cc3892c46053dc9ab410d805cb2",
+     "buildId": "0a80b4721b73b913d2ab61bfe6f11248d501bd0d",
+     "inputs": [
+      "libs-base",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-corebase.so.0",
+     "sha256": "a3a95838a7e1b98d0e1aac9c771857388e137306ea9e77d0de9b1a058aec1245",
+     "buildId": "b411a7943d79808cc494065f4003c49556159b4d",
+     "inputs": [
+      "libs-corebase",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-corebase.so",
+     "sha256": "a3a95838a7e1b98d0e1aac9c771857388e137306ea9e77d0de9b1a058aec1245",
+     "buildId": "b411a7943d79808cc494065f4003c49556159b4d",
+     "inputs": [
+      "libs-corebase",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Bundles/libgnustep-back-032.bundle/libgnustep-back-032",
+     "sha256": "5879bf7393caf26b9442e35d9e17f048bcd48503ab064bb8536873c8c3eb75d1",
+     "buildId": "09babef6f3b062d13d0ecb2b3a6f7d100d2dc6dc",
+     "inputs": [
+      "libs-back",
+      "tools-make"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "patched layer",
+   "files": [
+    {
+     "path": "Local/Library/Libraries/libgnustep-gui.so.0.32.0",
+     "sha256": "57bcc8315936e8d9c4b46f0384ffa475e334aec75ce1a5f3d34c5ef3e1bbfa7a",
+     "buildId": "35623449854146b1277551ef21549a328025e3ef",
+     "inputs": [
+      "libs-gui-patched",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-gui.so.0.32",
+     "sha256": "57bcc8315936e8d9c4b46f0384ffa475e334aec75ce1a5f3d34c5ef3e1bbfa7a",
+     "buildId": "35623449854146b1277551ef21549a328025e3ef",
+     "inputs": [
+      "libs-gui-patched",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Libraries/libgnustep-gui.so",
+     "sha256": "57bcc8315936e8d9c4b46f0384ffa475e334aec75ce1a5f3d34c5ef3e1bbfa7a",
+     "buildId": "35623449854146b1277551ef21549a328025e3ef",
+     "inputs": [
+      "libs-gui-patched",
+      "tools-make"
+     ]
+    },
+    {
+     "path": "Local/Library/Bundles/libgnustep-back-032.bundle/libgnustep-back-032",
+     "sha256": "0864c8f15eee5eae49bac25fb7406ad4db879127196386db45d7fd6c6f52fca0",
+     "buildId": "2fbd6ee7c3112442d76b0254420a4051e4199ef6",
+     "inputs": [
+      "libs-back-patched",
+      "tools-make"
+     ]
+    }
+   ]
+  }
+ ],
+ "archive": "gnustep-toolchain-v0.1.16-sources.tar"
+}
